@@ -9,6 +9,7 @@ import { BoardView } from './BoardView.tsx'
 import { Confirm } from './Confirm.tsx'
 import { Credits } from './Credits.tsx'
 import { Dialog } from './Dialog.tsx'
+import { HowTo } from './HowTo.tsx'
 import { ReportWord } from './ReportWord.tsx'
 import { ScorePanel, type ClockState } from './ScorePanel.tsx'
 import { describeError, text, type Names } from './text.ts'
@@ -43,6 +44,12 @@ interface Props {
   onRematch: () => void
   /** The opponent has asked for that already. */
   rematchOffered?: boolean
+  /** What to call that, if it is not another game with the same opponent. */
+  rematchLabel?: string | undefined
+  /** Both players' ratings in a ranked game. */
+  ratings?: readonly [number, number] | null
+  /** Something to add to the result. */
+  resultNote?: string | null
   /** More to offer below the rack. */
   children?: ReactNode
 }
@@ -50,7 +57,7 @@ interface Props {
 /** One turn: the player's choices are held here until they become a move. */
 export function Table(props: Props) {
   const { view, names, shared, busy, problem, clock, isPlayable, onMove, onResign, onNewGame } = props
-  const { onRematch, rematchOffered, children } = props
+  const { onRematch, rematchOffered, rematchLabel, ratings, resultNote, children } = props
   const { rack, board, log } = view
   const last = log.at(-1)
   const finished = view.status === 'finished'
@@ -157,6 +164,7 @@ export function Table(props: Props) {
         view={view}
         names={names}
         clock={clock}
+        ratings={ratings}
         onResign={onResign}
         onNewGame={onNewGame}
       />
@@ -172,10 +180,11 @@ export function Table(props: Props) {
                   ? names.timedOut(last.player)
                   : text.finalNote}
             </p>
+            {resultNote && <p>{resultNote}</p>}
             {rematchOffered && <p role="status">{text.rematchOffered}</p>}
             {problem && <p role="alert">{problem}</p>}
             <button className="button primary" disabled={busy} onClick={onRematch}>
-              {text.rematch}
+              {rematchLabel ?? text.rematch}
             </button>
           </div>
         ) : !revealed ? (
@@ -284,6 +293,7 @@ export function Table(props: Props) {
         <footer className="extras">
           {children}
           {onlineEnabled && <ReportWord suggestion={unknown?.[0]} isPlayable={isPlayable} />}
+          <HowTo />
           <Credits />
         </footer>
       </section>

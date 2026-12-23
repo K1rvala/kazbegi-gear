@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createGame, OnlineError, recentGames, type GameSummary } from '../online/client.ts'
 import { TURN_LIMITS, type TurnLimit } from '../online/protocol.ts'
 import { Credits } from './Credits.tsx'
+import { HowTo } from './HowTo.tsx'
 import { NameField } from './NameField.tsx'
 import { Notice } from './Notice.tsx'
 import { Radios } from './Radios.tsx'
@@ -43,9 +44,15 @@ export function Menu() {
   return (
     <Notice>
       <div className="choices">
+        <a className="button primary" href="#ranked">
+          {text.ranked}
+        </a>
+        <p>{text.rankedNote}</p>
+      </div>
+      <div className="choices">
         <NameField value={name} onChange={setName} />
-        <button className="button primary" disabled={creating} onClick={() => void create()}>
-          {creating ? text.connecting : text.playOnline}
+        <button className="button" disabled={creating} onClick={() => void create()}>
+          {creating ? text.connecting : text.playFriend}
         </button>
         <Radios
           legend={text.turnLimit}
@@ -75,7 +82,10 @@ export function Menu() {
           </ul>
         </nav>
       )}
-      <Credits />
+      <div className="extras">
+        <HowTo />
+        <Credits />
+      </div>
     </Notice>
   )
 }

@@ -7,6 +7,7 @@ import { onlineEnabled } from '../online/client.ts'
 import { Confirm } from './Confirm.tsx'
 import { Credits } from './Credits.tsx'
 import { Dialog } from './Dialog.tsx'
+import { HowTo } from './HowTo.tsx'
 import { Notice } from './Notice.tsx'
 import { Opponents } from './Opponents.tsx'
 import { loadSession, saveSession, type LocalSession } from './storage.ts'
@@ -57,7 +58,10 @@ export function LocalGame({ isPlayable, canFormWord, bot }: Props) {
       <Notice>
         <Opponents onStart={start} />
         {onlineEnabled && <a href="#">{text.home}</a>}
-        <Credits />
+        <div className="extras">
+          <HowTo />
+          <Credits />
+        </div>
       </Notice>
     )
   }

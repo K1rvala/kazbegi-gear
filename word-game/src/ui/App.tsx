@@ -5,6 +5,7 @@ import { onlineEnabled } from '../online/client.ts'
 import { LocalGame } from './LocalGame.tsx'
 import { Menu } from './Menu.tsx'
 import { Notice } from './Notice.tsx'
+import { Ranked } from './Ranked.tsx'
 import { OnlineGame } from './OnlineGame.tsx'
 import { text } from './text.ts'
 
@@ -70,6 +71,7 @@ export function App() {
   if (!onlineEnabled || hash === '#local') {
     return <LocalGame isPlayable={isPlayable} canFormWord={canFormWord} bot={bot} />
   }
+  if (hash === '#ranked') return <Ranked />
   const id = /^#game=([0-9a-f-]+)$/i.exec(hash)?.[1]
   return id ? <OnlineGame key={id} id={id} isPlayable={isPlayable} /> : <Menu />
 }

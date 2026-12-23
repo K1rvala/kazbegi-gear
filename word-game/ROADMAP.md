@@ -4,16 +4,17 @@ Status on 24 December 2026. How to install, run and deploy is in [README.md](REA
 
 ## In short
 
-The game is built and works, on one device and online. Online play has so far run only against a
-test copy of Supabase, so **the next step is to put it online**. Before many people are invited,
-a fluent Georgian speaker should check the words and texts.
+The game is online: against the computer, for two on one device, and with friends by link. Ranked games
+with accounts are built; **the next step is to set up Google sign-in and upload them**. Before many
+people are invited, a fluent Georgian speaker should check the words and texts.
 
 | Part | State |
 | --- | --- |
 | Word list | Built: 24,038 words, compared with outside sources. Not checked by a native speaker |
 | Rules | Done |
 | Against the computer, and two players on one device | Done and public: [play it](https://claude.ai/artifact/VPpLdo2qF9b8CYCLFq59rE) |
-| Online play | Built and tested, **not live** |
+| Online play with friends | Live: [word-game-orpin-mu.vercel.app](https://word-game-orpin-mu.vercel.app) |
+| Ranked games with accounts | Built and tested, **not live** |
 | Georgian texts and the name | Drafts by Claude |
 
 ## What is built
@@ -26,15 +27,17 @@ a fluent Georgian speaker should check the words and texts.
 - **Online.** Join by link without an account, live moves, a choice of time per turn, resigning, player
   names, rematch, a list of your games that shows whose turn it is.
   The server checks each move and never sends anyone the opponent's letters.
+- **Ranked.** Google or Apple sign-in, a random opponent of similar rating, Elo ratings, the best 20
+  players, deleting one's account.
 - **Around it.** Players can report missing or wrong words. Old games are deleted by themselves.
   The game can be installed on a phone like an app.
 - **Ready, but needs a key from you:** notifications when it is a player's turn, and a check against bots.
 
 | Tests | Number | Command |
 | --- | --- | --- |
-| Rules, words, computer opponent, server | 257 | `npm test` |
-| Browser, one device (desktop and phone size) | 56 | `npm run e2e` |
-| Browser, two players online (needs Docker) | 24 | `npm run e2e:online` |
+| Rules, words, computer opponent, server | 269 | `npm test` |
+| Browser, one device (desktop and phone size) | 60 | `npm run e2e` |
+| Browser, two players online (needs Docker) | 40 | `npm run e2e:online` |
 
 GitHub runs them on every push, the ones for one device also in Firefox and Safari's engine.
 
@@ -42,8 +45,8 @@ GitHub runs them on every push, the ones for one device also in Firefox and Safa
 
 ### 1. Go online (steps in the README)
 
-- [ ] **You:** create the Supabase project and allow anonymous sign-ins
-- [ ] **You:** deploy the server, build the site and upload it
+- [x] **You:** create the Supabase project, deploy the server and put the site on Vercel
+- [ ] **You:** set up Google sign-in, then deploy the ranked games
 - [ ] **You, optional:** make the notification keys and the Turnstile keys
 - [ ] **You:** play one full game between a computer and a phone, and try a notification.
       Real push services and Turnstile could not be reached from where the tests ran.
@@ -57,9 +60,8 @@ GitHub runs them on every push, the ones for one device also in Firefox and Safa
 
 ### 3. Later ideas
 
-- [ ] Optional accounts. A seat now belongs to one browser: clearing its data loses the game.
-- [ ] Find an opponent without a link
-- [ ] Statistics and rankings
+- [ ] Android app, then iPhone app (needs Apple sign-in, app notifications and a way to report names)
+- [ ] Tell cheaters who use word finders apart
 
 ## Decisions for you
 

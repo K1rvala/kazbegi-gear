@@ -329,6 +329,23 @@ test('the start screen fits and has no accessibility violations', async ({ page 
   expect(overflow).toBeLessThanOrEqual(0)
 })
 
+test('explains the rules and the coloured squares', async ({ page }) => {
+  await open(page)
+  await button(page, 'როგორ ვითამაშოთ').click()
+  const dialog = page.getByRole('dialog', { name: 'როგორ ვითამაშოთ' })
+  await expect(dialog.getByRole('heading', { name: 'როგორ ვითამაშოთ' })).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByText('მთელი სიტყვის ქულა სამმაგდება')).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([])
+  await button(page, 'დახურვა').click()
+  await expect(dialog).toHaveCount(0)
+})
+
+test('has a privacy page', async ({ page }) => {
+  await page.goto('/privacy.html')
+  await expect(page.getByRole('heading', { name: 'Privacy', exact: true })).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([])
+})
+
 test('can be installed as an app', async ({ page }) => {
   await page.goto('/')
   const read = async (path: string) => page.request.get(new URL(path, page.url()).href)

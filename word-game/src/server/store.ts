@@ -1,6 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { PushTarget } from '../online/protocol.ts'
+import type { Profile, PushTarget, RankedLimit, Standing } from '../online/protocol.ts'
 import type { OnlineSession, Store, StoredGame } from './handler.ts'
+
+/** How long after their last sign of life someone still counts as looking for a quick game. */
+const AWAY_MS = 15_000
+const DAY = 86_400
+const UNIQUE_VIOLATION = '23505'
 
 /** Keeps games in Postgres. Needs a client with the service role. */
 export const supabaseStore = (db: SupabaseClient): Store => {
@@ -18,7 +23,7 @@ export const supabaseStore = (db: SupabaseClient): Store => {
     async load(id): Promise<StoredGame | null> {
       const { data, error } = await db
         .from('games')
-        .select('id, version, player_one, player_two, game_sessions(session)')
+        .select('id, version, player_one, player_two, rating_changes, game_sessions(session)')
         .eq('id', id)
         .maybeSingle()
       if (error) throw error
@@ -28,6 +33,7 @@ export const supabaseStore = (db: SupabaseClient): Store => {
         version: number
         player_one: string
         player_two: string | null
+        rating_changes: [number, number] | null
         game_sessions: { session: OnlineSession }
       }
       return {
@@ -36,6 +42,7 @@ export const supabaseStore = (db: SupabaseClient): Store => {
         playerOne: row.player_one,
         playerTwo: row.player_two,
         session: row.game_sessions.session,
+        ratingChanges: row.rating_changes,
       }
     },
 
@@ -51,6 +58,55 @@ export const supabaseStore = (db: SupabaseClient): Store => {
 
     addTarget: (player, { endpoint, keys }) =>
       call('add_push_target', { player, endpoint, p256dh: keys.p256dh, auth: keys.auth }),
+
+    async standing(player): Promise<Standing> {
+      const [profile, queue, leaders] = await Promise.all([
+        db.from('profiles').select('name, rating, wins, losses, draws').eq('player', player).maybeSingle(),
+        db.from('match_queue').select('turn_seconds, seen_at').eq('player', player).maybeSingle(),
+        call<Standing['leaders']>('leaderboard', { viewer: player }),
+      ])
+      if (profile.error) throw profile.error
+      if (queue.error) throw queue.error
+      const waiting = queue.data as { turn_seconds: RankedLimit; seen_at: string } | null
+      const here = waiting && Date.parse(waiting.seen_at) > Date.now() - AWAY_MS
+      return {
+        profile: profile.data as Profile | null,
+        leaders,
+        seeking: waiting && (here || waiting.turn_seconds >= DAY) ? waiting.turn_seconds : null,
+      }
+    },
+
+    async setName(player, name) {
+      const { error } = await db.from('profiles').upsert({ player, name })
+      if (error?.code === UNIQUE_VIOLATION) return false
+      if (error) throw error
+      return true
+    },
+
+    seek: (player, seconds, newId, session) =>
+      call('find_match', { seeker: player, seconds, new_id: newId, session }),
+
+    async stopSeeking(player) {
+      const { error } = await db.from('match_queue').delete().eq('player', player)
+      if (error) throw error
+    },
+
+    async openRanked(player) {
+      const { data, error } = await db
+        .from('games')
+        .select('id')
+        .eq('ranked', true)
+        .eq('finished', false)
+        // `player` comes from a checked token, not from the request.
+        .or(`player_one.eq.${player},player_two.eq.${player}`)
+      if (error) throw error
+      return (data as { id: string }[]).map(({ id }) => id)
+    },
+
+    async deleteAccount(player) {
+      const { error } = await db.auth.admin.deleteUser(player)
+      if (error) throw error
+    },
   }
 }
 

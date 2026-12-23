@@ -66,7 +66,7 @@ async function twoPlayers(
   ) as [Page, Page]
   await ana.goto('/')
   await ana.getByLabel('თქვენი სახელი').fill(names[0])
-  await button(ana, 'ითამაშეთ ონლაინ').click()
+  await button(ana, 'მოიწვიეთ მეგობარი').click()
   await expect(ana.getByRole('heading', { name: 'მოიწვიეთ მეტოქე' })).toBeVisible()
   await setGame(idOf(ana), change, secondsLeft, names[0])
   await accept(beka, await ana.getByLabel('მოსაწვევი ბმული').inputValue(), names[1])
@@ -123,7 +123,7 @@ test('the chosen time starts after both first turns', async ({ browser }) => {
   )) as [Page, Page]
   await ana.goto('/')
   await ana.getByText('3 წუთი').click()
-  await button(ana, 'ითამაშეთ ონლაინ').click()
+  await button(ana, 'მოიწვიეთ მეგობარი').click()
   await expect(ana.getByText('დრო ერთ სვლაზე: 3 წუთი.')).toBeVisible()
   await accept(beka, ana.url())
   const pass = async (page: Page) => {
@@ -248,7 +248,7 @@ test('a player can turn notifications on and off', async ({ page, context }) => 
       }) as unknown as PushSubscription
   })
   await page.goto('/')
-  await button(page, 'ითამაშეთ ონლაინ').click()
+  await button(page, 'მოიწვიეთ მეგობარი').click()
   await button(page, 'შემატყობინეთ, როცა ჩემი სვლა იქნება').click()
   await expect(button(page, 'შეტყობინებები ჩართულია')).toBeVisible()
   const { data: game } = await admin.from('games').select('player_one').eq('id', idOf(page)).single()
@@ -314,7 +314,7 @@ test('a check against bots comes before signing in, if it is on', async ({ page 
   )
   const signUp = page.waitForRequest('**/auth/v1/signup')
   await page.goto(process.env.CHECKED_URL!)
-  await button(page, 'ითამაშეთ ონლაინ').click()
+  await button(page, 'მოიწვიეთ მეგობარი').click()
   expect((await signUp).postDataJSON()).toMatchObject({
     gotrue_meta_security: { captcha_token: 'token for test-site-key' },
   })
@@ -325,9 +325,9 @@ test('a check against bots comes before signing in, if it is on', async ({ page 
 test('without the bot check’s script, signing in can be retried', async ({ page }) => {
   await page.route('https://challenges.cloudflare.com/**', (route) => route.abort())
   await page.goto(process.env.CHECKED_URL!)
-  await button(page, 'ითამაშეთ ონლაინ').click()
+  await button(page, 'მოიწვიეთ მეგობარი').click()
   await expect(page.getByRole('alert')).toHaveText('კავშირი ვერ დამყარდა. სცადეთ თავიდან.')
-  await expect(button(page, 'ითამაშეთ ონლაინ')).toBeEnabled()
+  await expect(button(page, 'მოიწვიეთ მეგობარი')).toBeEnabled()
 })
 
 test('the nightly clean-up deletes only what is old', async () => {
@@ -341,7 +341,7 @@ test('the nightly clean-up deletes only what is old', async () => {
     const id = crypto.randomUUID()
     const session = { game: { turn: 0, status }, log: [] }
     expect((await admin.rpc('create_game', { new_id: id, player: ana, second_player: second, session })).error).toBeNull()
-    expect((await admin.from('games').update({ updated_at: days(age) }).eq('id', id)).error).toBeNull()
+    expect((await admin.from('games').update({ updated_at: days(age), finished: status === 'finished' }).eq('id', id)).error).toBeNull()
     return id
   }
   const old = [await add(null, 'playing', 8), await add(beka, 'finished', 31), await add(beka, 'playing', 91)]
@@ -402,7 +402,7 @@ test('an unknown game says so', async ({ page }) => {
   await accept(page, '/#game=00000000-0000-4000-8000-000000000000')
   await expect(page.getByText('ასეთი თამაში ვერ მოიძებნა.')).toBeVisible()
   await page.getByRole('link', { name: 'მთავარი' }).click()
-  await expect(button(page, 'ითამაშეთ ონლაინ')).toBeVisible()
+  await expect(button(page, 'მოიწვიეთ მეგობარი')).toBeVisible()
 })
 
 test('the game on one device is still there', async ({ page }) => {
@@ -414,10 +414,10 @@ test('the game on one device is still there', async ({ page }) => {
 
 test('menu and invitation have no accessibility violations', async ({ page }) => {
   await page.goto('/')
-  await expect(button(page, 'ითამაშეთ ონლაინ')).toBeVisible()
+  await expect(button(page, 'მოიწვიეთ მეგობარი')).toBeVisible()
   await expect(button(page, 'ლექსიკონის წყაროები')).toBeVisible()
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
-  await button(page, 'ითამაშეთ ონლაინ').click()
+  await button(page, 'მოიწვიეთ მეგობარი').click()
   await expect(page.getByLabel('მოსაწვევი ბმული')).toBeVisible()
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
 })
@@ -436,13 +436,17 @@ test('the database keeps every secret from players', async () => {
     const save = { game: game.id, expected_version: 0, second_player: null, new_session: {} }
     expect((await client.rpc('save_game', save)).error?.code).toBe(DENIED)
     expect((await client.rpc('create_game', { new_id: game.id, player: game.id, second_player: null, session: {} })).error?.code).toBe(DENIED)
-    for (const table of ['word_reports', 'push_targets']) {
+    for (const table of ['word_reports', 'push_targets', 'profiles', 'match_queue']) {
       expect((await client.from(table).select()).error?.code).toBe(DENIED)
       expect((await client.from(table).insert({})).error?.code).toBe(DENIED)
     }
     expect((await client.rpc('report_word', { player: game.id, word: 'კაცი', kind: 'wrong' })).error?.code).toBe(DENIED)
     expect((await client.rpc('add_push_target', { player: game.id, endpoint: '', p256dh: '', auth: '' })).error?.code).toBe(DENIED)
     expect((await client.rpc('clean_up')).error?.code).toBe(DENIED)
+    expect((await client.rpc('leaderboard', { viewer: game.id })).error?.code).toBe(DENIED)
+    expect((await client.rpc('rate_players', { one: game.id, two: game.id, score: 1 })).error?.code).toBe(DENIED)
+    const search = { seeker: game.id, seconds: 180, new_id: game.id, session: {} }
+    expect((await client.rpc('find_match', search)).error?.code).toBe(DENIED)
   }
   expect((await ana.from('games').select()).data).toHaveLength(1)
   expect((await stranger.from('games').select()).data).toEqual([])

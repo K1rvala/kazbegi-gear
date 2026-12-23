@@ -7,6 +7,7 @@ import { isLetter, type Random } from '../game/tiles.ts'
 import {
   GRACE_MS,
   MAX_NAME_LENGTH,
+  RANKED_LIMITS,
   TURN_LIMITS,
   UNTIMED_TURNS,
   type ErrorCode,
@@ -15,13 +16,17 @@ import {
   type OtherRequest,
   type PushMessage,
   type PushTarget,
+  type RankedLimit,
   type ReportKind,
+  type Standing,
 } from '../online/protocol.ts'
 
 export interface OnlineSession extends Session {
   /** Missing without a time limit. `deadline` is null while the clock is not running. */
   clock?: { turnSeconds: number; deadline: number | null }
   names?: OnlineGame['names']
+  /** Set in ranked games, when they start. */
+  ratings?: readonly [number, number]
   /** Id of the rematch. Saved before that game exists, so that there can only be one. */
   next?: string
 }
@@ -32,6 +37,8 @@ export interface StoredGame {
   playerOne: string
   playerTwo: string | null
   session: OnlineSession
+  /** Points won or lost in a finished ranked game. */
+  ratingChanges?: readonly [number, number] | null
 }
 
 export interface Store {
@@ -46,6 +53,20 @@ export interface Store {
   /** Returns false if the player has reported too many words lately. */
   report(player: string, word: string, kind: ReportKind): Promise<boolean>
   addTarget(player: string, target: PushTarget): Promise<void>
+  standing(player: string): Promise<Standing>
+  /** Returns false if another player has the name. */
+  setName(player: string, name: string): Promise<boolean>
+  /**
+   * Starts a ranked game with someone who waits, or lets the player wait. `opponent` is set
+   * only for whoever started the game. Null if the player has too many going.
+   */
+  seek(
+    player: string, turnSeconds: RankedLimit, newId: string, session: OnlineSession,
+  ): Promise<{ game?: string; opponent?: string } | null>
+  stopSeeking(player: string): Promise<void>
+  /** Ids of the player's unfinished ranked games. */
+  openRanked(player: string): Promise<string[]>
+  deleteAccount(player: string): Promise<void>
 }
 
 export interface Context {
@@ -55,13 +76,15 @@ export interface Context {
   random: Random
   /** Milliseconds since 1970. */
   now: () => number
+  /** False for guests, who have no way to sign in again. */
+  hasAccount: boolean
   newId: () => string
   /** Tells a player who may be elsewhere. Must not throw or keep the answer waiting. */
   notify: (player: string, message: PushMessage) => void
 }
 
 export type Reply =
-  | { status: 200; body: OnlineGame | { done: true } }
+  | { status: 200; body: OnlineGame | Standing | { game: string | null } | { done: true } }
   | { status: number; body: { error: ErrorCode } }
 
 const DONE: Reply = { status: 200, body: { done: true } }
@@ -79,6 +102,13 @@ export async function handle(input: unknown, player: string, context: Context): 
   }
   if (request.action === 'report') {
     return (await store.report(player, request.word, request.kind)) ? DONE : refuse(429, 'too-many-reports')
+  }
+  if (request.action === 'delete-account') return deleteAccount(player, context)
+  if (
+    request.action === 'standing' || request.action === 'set-name' ||
+    request.action === 'seek' || request.action === 'stop-seeking'
+  ) {
+    return context.hasAccount ? ranked(request, player, context) : refuse(403, 'account-needed')
   }
   if (request.action === 'create') {
     const game = {
@@ -118,12 +148,14 @@ export async function handle(input: unknown, player: string, context: Context): 
   if (!result.ok) return refuse(422, 'illegal-move')
   const next = { ...game, session: startClock(result.session, game.session, now()) }
   if (!(await store.save(next))) return refuse(409, 'stale')
+  const over = next.session.game.status === 'finished'
   const opponent = seat === 0 ? game.playerTwo : game.playerOne
   if (opponent) {
-    const over = next.session.game.status === 'finished'
     notify(opponent, { game: game.id, event: over ? 'over' : 'turn' })
   }
-  return show(saved(next), seat, now())
+  // Saving the end of a ranked game has also worked out the new ratings.
+  const rated = over && next.session.ratings ? await store.load(game.id) : null
+  return show(rated ?? saved(next), seat, now())
 }
 
 function start(turnSeconds: number | null, names: OnlineGame['names'], context: Context): OnlineSession {
@@ -134,6 +166,52 @@ function start(turnSeconds: number | null, names: OnlineGame['names'], context: 
   }
 }
 
+type RankedRequest = Extract<OtherRequest, { action: 'standing' | 'set-name' | 'seek' | 'stop-seeking' }>
+
+async function ranked(request: RankedRequest, player: string, context: Context): Promise<Reply> {
+  const { store, now, notify } = context
+  switch (request.action) {
+    case 'stop-seeking':
+      await store.stopSeeking(player)
+      return DONE
+    case 'set-name':
+      if (!(await store.setName(player, request.name))) return refuse(409, 'name-taken')
+      break
+    case 'seek': {
+      if (!(await store.standing(player)).profile) return refuse(403, 'account-needed')
+      const { turnSeconds } = request
+      const id = context.newId()
+      const match = await store.seek(player, turnSeconds, id, {
+        ...start(turnSeconds, [null, null], context),
+        // Both players have just asked for this game, so the first turn is timed too.
+        clock: { turnSeconds, deadline: now() + turnSeconds * 1000 },
+      })
+      if (!match) return refuse(429, 'too-many-games')
+      if (match.opponent) notify(match.opponent, { game: id, event: 'matched' })
+      return { status: 200, body: { game: match.game ?? null } }
+    }
+  }
+  return { status: 200, body: await store.standing(player) }
+}
+
+/** Gives up the player's ranked games first, so that no opponent is cheated of a win. */
+async function deleteAccount(player: string, context: Context): Promise<Reply> {
+  const { store, isPlayable, random } = context
+  await store.stopSeeking(player)
+  for (const id of await store.openRanked(player)) {
+    const game = await loadCurrent(id, context)
+    if (game?.session.game.status !== 'playing') continue
+    const seat = player === game.playerOne ? 0 : 1
+    const result = playTurn(game.session, seat, { type: 'resign' }, isPlayable, random)
+    if (!result.ok) continue
+    const over = { ...game, session: startClock(result.session, game.session, context.now()) }
+    // The opponent moved at this moment; the player can simply try again.
+    if (!(await store.save(over))) return refuse(409, 'stale')
+  }
+  await store.deleteAccount(player)
+  return DONE
+}
+
 /**
  * Opens the next game between two players, creating it for whoever asks first. The id is
  * saved with the finished game before that, so asking at the same moment, or again after
@@ -142,7 +220,8 @@ function start(turnSeconds: number | null, names: OnlineGame['names'], context: 
 async function rematch(finished: StoredGame, player: string, context: Context): Promise<Reply> {
   const { store, now, notify } = context
   const { playerOne, playerTwo, session } = finished
-  if (session.game.status !== 'finished' || !playerTwo) return refuse(409, 'stale')
+  // The server picks the opponents in ranked games.
+  if (session.game.status !== 'finished' || !playerTwo || session.ratings) return refuse(409, 'stale')
   let id = session.next
   const first = !id
   if (!id) {
@@ -183,16 +262,18 @@ async function loadCurrent(id: string, { store, now }: Context): Promise<StoredG
     session: startClock(timeOut(game.session), game.session, now()),
   }
   // If that fails, a request at the same moment has changed the game.
-  return (await store.save(ended)) ? saved(ended) : store.load(id)
+  if (!(await store.save(ended)) || ended.session.ratings) return store.load(id)
+  return saved(ended)
 }
 
 /** Gives the next player their time, if this is a turn that has a limit. */
-function startClock(session: Session, { clock, names }: OnlineSession, now: number): OnlineSession {
-  session = { ...session, ...(names && { names }) }
-  if (!clock) return session
+function startClock(session: Session, previous: OnlineSession, now: number): OnlineSession {
+  const { clock, ratings } = previous
+  const next = { ...previous, ...session }
+  if (!clock) return next
   const { turnSeconds } = clock
-  const running = session.game.status === 'playing' && session.log.length >= UNTIMED_TURNS
-  return { ...session, clock: { turnSeconds, deadline: running ? now + turnSeconds * 1000 : null } }
+  const running = session.game.status === 'playing' && (Boolean(ratings) || session.log.length >= UNTIMED_TURNS)
+  return { ...next, clock: { turnSeconds, deadline: running ? now + turnSeconds * 1000 : null } }
 }
 
 const saved = (game: StoredGame): StoredGame => ({ ...game, version: game.version + 1 })
@@ -204,6 +285,9 @@ const show = (game: StoredGame, seat: PlayerIndex, now: number): Reply => ({
     version: game.version,
     full: game.playerTwo !== null,
     names: game.session.names ?? [null, null],
+    ranked: game.session.ratings
+      ? { ratings: game.session.ratings, changes: game.ratingChanges ?? null }
+      : null,
     next: game.session.next ?? null,
     clock: clockFor(game.session.clock, now),
     view: viewFor(game.session, seat),
@@ -237,7 +321,13 @@ function parseRequest(input: unknown): GameRequest | OtherRequest | null {
     const target = parseTarget(input.target)
     return target && { action, target }
   }
+  if (action === 'standing' || action === 'stop-seeking' || action === 'delete-account') return { action }
+  if (action === 'seek') {
+    const turnSeconds = RANKED_LIMITS.find((limit) => limit === input.turnSeconds)
+    return turnSeconds ? { action, turnSeconds } : null
+  }
   const name = parseName(input.name)
+  if (action === 'set-name') return name.name ? { action, name: name.name } : null
   if (action === 'create') {
     const turnSeconds = TURN_LIMITS.find((limit) => limit === (input.turnSeconds ?? null))
     return turnSeconds === undefined ? null : { action, turnSeconds, ...name }

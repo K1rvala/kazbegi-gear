@@ -5,7 +5,11 @@ import type { SessionView } from '../game/session.ts'
 export const TURN_LIMITS = [180, 600, 86_400, null] as const
 export type TurnLimit = (typeof TURN_LIMITS)[number]
 
-/** Each player's first turn is not timed, as they may not know yet that the game has begun. */
+/** Choices for a ranked game: both players there now, or whenever they have time. */
+export const RANKED_LIMITS = [180, 86_400] as const
+export type RankedLimit = (typeof RANKED_LIMITS)[number]
+
+/** Each player's first turn is not timed, as they may not know yet that the game has begun. Not so in ranked games. */
 export const UNTIMED_TURNS = 2
 
 /** How long after the time is up a move still counts, to make up for a slow connection. */
@@ -25,7 +29,7 @@ export interface PushTarget {
 /** What a notification tells the player. Their browser turns it into text. */
 export interface PushMessage {
   game: string
-  event: 'turn' | 'joined' | 'over' | 'rematch'
+  event: 'turn' | 'joined' | 'over' | 'rematch' | 'matched'
 }
 
 /** A request about one game. The answer is the game. */
@@ -38,10 +42,42 @@ export type GameRequest =
   /** Starts another game between the players of a finished one, or opens it if it exists. */
   | { action: 'rematch'; id: string }
 
-/** A request about anything else. The answer is `{ done: true }`. */
+/** A request about anything else. The answer is in `Answer`. */
 export type OtherRequest =
   | { action: 'report'; word: string; kind: ReportKind }
   | { action: 'notify'; target: PushTarget }
+  /** From here on, only for players with an account. */
+  | { action: 'standing' }
+  | { action: 'set-name'; name: string }
+  /** Repeat every few seconds while waiting. */
+  | { action: 'seek'; turnSeconds: RankedLimit }
+  | { action: 'stop-seeking' }
+  | { action: 'delete-account' }
+
+export interface Profile {
+  name: string
+  rating: number
+  wins: number
+  losses: number
+  draws: number
+}
+
+/** A player's place among the others. */
+export interface Standing {
+  /** Null until the player has chosen a name. */
+  profile: Profile | null
+  leaders: { place: number; name: string; rating: number; me: boolean }[]
+  /** What the player is waiting for, if anything. */
+  seeking: RankedLimit | null
+}
+
+export type Answer<R extends GameRequest | OtherRequest> = R extends GameRequest
+  ? OnlineGame
+  : R extends { action: 'standing' | 'set-name' }
+    ? Standing
+    : R extends { action: 'seek' }
+      ? { game: string | null }
+      : { done: true }
 
 export interface OnlineGame {
   id: string
@@ -51,6 +87,13 @@ export interface OnlineGame {
   full: boolean
   /** What the players call themselves, if they said. */
   names: readonly [string | null, string | null]
+  /** Null in a friendly game. */
+  ranked: {
+    /** At the start of the game. */
+    ratings: readonly [number, number]
+    /** Points won or lost, once the game is over. */
+    changes: readonly [number, number] | null
+  } | null
   /** The next game between the same players, once one of them has asked for it. */
   next: string | null
   /** Null without a time limit. */
@@ -72,4 +115,7 @@ export type ErrorCode =
   | 'illegal-move'
   | 'too-many-games'
   | 'too-many-reports'
+  /** Guests cannot do this. */
+  | 'account-needed'
+  | 'name-taken'
   | 'failed'

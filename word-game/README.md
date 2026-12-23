@@ -47,6 +47,21 @@ These steps do not need Docker. Run `npm install` first.
 Run step 3 again after changing the word list, the rules or the server, and step 5 with it,
 so that the browser and the server agree.
 
+### Accounts and ranked games
+
+Ranked games need Google or Apple sign-in. A button appears in the game as soon as its provider is
+turned on in Supabase; until then the game says that signing in is not ready.
+
+1. In Supabase, under Authentication > URL Configuration, set the Site URL to the game's address, and
+   add the same address, ending in `/`, to the Redirect URLs.
+2. Under Authentication > Sign In / Providers, turn on "Allow manual linking". Guests who sign in then
+   keep their games.
+3. Follow Supabase's guide for [Google](https://supabase.com/docs/guides/auth/social-login/auth-google)
+   or [Apple](https://supabase.com/docs/guides/auth/social-login/auth-apple). The callback address is
+   `https://<project ref>.supabase.co/auth/v1/callback`.
+
+Google and Apple ask for a privacy policy: it is `privacy.html`. Keep it true when the game changes.
+
 ### Notifications (optional)
 
 They tell players that it is their turn when the game is closed. Without them everything else works.
@@ -92,6 +107,12 @@ Add good ones to `data/allow.txt` and bad ones to `data/block.txt`, then run `np
   players who ask at the same moment get the same one.
 - A job in the database deletes, every night, invitations nobody took after 7 days, finished games
   after 30, other games untouched for 90, and accounts without games after 30.
+
+- Ranked games: `find_match` in the database picks a random player whose rating is within 100 points,
+  and 20 more for each second that either has waited. Ratings start at 1200 and follow the Elo formula,
+  with K = 40 for the first 20 games and 20 after that. `save_game` changes them together with the last
+  move, so a game cannot count twice. The clock runs from the first turn, and there is no rematch.
+- Deleting an account gives up its unfinished ranked games, then deletes the player and their games.
 
 ## How the computer plays
 

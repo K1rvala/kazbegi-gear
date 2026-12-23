@@ -7,6 +7,8 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
   useEffect(() => {
     const dialog = ref.current!
     if (!dialog.open) dialog.showModal()
+    // The browser scrolls to the first button, which may be at the end of a long text.
+    dialog.scrollTop = 0
   }, [])
   return (
     <dialog

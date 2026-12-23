@@ -1,17 +1,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { passBotCheck } from './bot-check.ts'
 import type {
+  Answer,
   ErrorCode,
   GameRequest,
   OnlineGame,
   OtherRequest,
   PushTarget,
+  RankedLimit,
   ReportKind,
   TurnLimit,
 } from './protocol.ts'
 
-const URL = import.meta.env.VITE_SUPABASE_URL
-const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+export const URL = import.meta.env.VITE_SUPABASE_URL
+export const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 
 /** Whether this build knows a Supabase project to play through. */
 export const onlineEnabled = Boolean(URL && KEY)
@@ -26,14 +28,18 @@ export class OnlineError extends Error {
 
 let client: Promise<SupabaseClient> | undefined
 /** Loaded on demand, so the game on one device does not download it. */
-const getClient = () =>
-  (client ??= import('@supabase/supabase-js').then(({ createClient }) => createClient(URL!, KEY!)))
+export const getClient = () =>
+  (client ??= import('@supabase/supabase-js').then(({ createClient }) => createClient(URL!, KEY!, { auth: { flowType: 'pkce' } })))
 
 let signingIn: Promise<void> | undefined
 /** Gives this browser an anonymous account, once; it is what makes a seat in a game theirs. */
 function signIn() {
   signingIn ??= (async () => {
     const { auth } = await getClient()
+    // After signing out, the next request needs a new guest.
+    auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') signingIn = undefined
+    })
     const { data } = await auth.getSession()
     if (data.session) return
     const captchaToken = await passBotCheck()
@@ -46,8 +52,6 @@ function signIn() {
   return signingIn
 }
 
-type Answer<R> = R extends GameRequest ? OnlineGame : { done: true }
-
 async function send<R extends GameRequest | OtherRequest>(request: R): Promise<Answer<R>> {
   await signIn()
   const { functions } = await getClient()
@@ -58,7 +62,7 @@ async function send<R extends GameRequest | OtherRequest>(request: R): Promise<A
   throw new OnlineError((body as { error?: ErrorCode } | null)?.error ?? 'offline')
 }
 
-async function request<R extends GameRequest | OtherRequest>(body: R): Promise<Answer<R>> {
+export async function request<R extends GameRequest | OtherRequest>(body: R): Promise<Answer<R>> {
   try {
     return await send(body)
   } catch (error) {

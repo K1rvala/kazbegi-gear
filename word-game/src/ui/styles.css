@@ -471,6 +471,125 @@ h1 {
   text-align: left;
 }
 
+.score small {
+  font-size: 0.8em;
+  opacity: 0.85;
+}
+
+.small {
+  font-size: 0.8125rem;
+}
+
+.hidden {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+dialog h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.legend {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0 0 1.75rem;
+}
+
+.legend div {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.legend dt {
+  display: grid;
+  place-items: center;
+  height: 2.25rem;
+  color: var(--bone);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.legend .premium-word-2 {
+  color: var(--ink);
+}
+
+.legend dd {
+  margin: 0;
+}
+
+.button.google {
+  border-color: #17191a;
+  background: #fff;
+}
+
+.button.google:hover {
+  background: #e8efec;
+}
+
+.button.apple {
+  background: #000;
+  color: #fff;
+}
+
+.button.apple:hover {
+  background: #333;
+}
+
+.profile {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.profile strong {
+  font-size: 1.125rem;
+}
+
+.rating {
+  font-family: var(--serif);
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.leaders {
+  width: 100%;
+}
+
+.leaders h2 {
+  margin: 1rem 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.leaders table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.leaders tbody td {
+  padding: 0.5rem;
+  border-top: 1px solid var(--wall-deep);
+}
+
+.leaders td:first-child {
+  width: 3rem;
+}
+
+.leaders td:last-child {
+  font-weight: 700;
+  text-align: right;
+}
+
+.leaders [aria-current] {
+  background: var(--cloth);
+  color: var(--bone);
+}
+
 .bot-check {
   position: fixed;
   z-index: 20;
@@ -544,6 +663,10 @@ dialog p:first-of-type {
 
 .notice > * {
   max-width: 28rem;
+}
+
+.notice .extras {
+  justify-content: center;
 }
 
 .notice h1 {

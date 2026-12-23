@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Move } from '../game/game.ts'
+import type { Move, PlayerIndex } from '../game/game.ts'
 import { askRematch, fetchGame, joinGame, OnlineError, sendMove, watchGame } from '../online/client.ts'
 import { GRACE_MS, type OnlineGame as Answer } from '../online/protocol.ts'
 import { Confirm } from './Confirm.tsx'
@@ -45,6 +45,11 @@ export function OnlineGame(props: Props) {
       </form>
     </Notice>
   )
+}
+
+function ratingNote({ ratings, changes }: NonNullable<Answer['ranked']>, player: PlayerIndex) {
+  const change = changes?.[player]
+  return change === undefined ? null : text.ratingChange(ratings[player], change)
 }
 
 /** One seat in the game. */
@@ -183,8 +188,14 @@ function Seat({ id, isPlayable, name }: Props & { name: string }) {
         problem={error && describeOnlineError(error)}
         onMove={(next) => void move(next)}
         onResign={() => setResigning(true)}
-        onRematch={() => void rematch()}
-        rematchOffered={game.next !== null}
+        {...(game.ranked
+          ? {
+              ratings: game.ranked.ratings,
+              resultNote: ratingNote(game.ranked, player),
+              rematchLabel: text.newOpponent,
+              onRematch: () => (location.hash = 'ranked'),
+            }
+          : { onRematch: () => void rematch(), rematchOffered: game.next !== null })}
       >
         <NotifyToggle />
       </Table>

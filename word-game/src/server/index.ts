@@ -61,7 +61,7 @@ async function respond(request: Request): Promise<Reply> {
   const { data } = await admin.auth.getUser(token)
   if (!data.user) return { status: 401, body: { error: 'signed-out' } }
   const input: unknown = await request.json().catch(() => null)
-  return handle(input, data.user.id, context)
+  return handle(input, data.user.id, { ...context, hasAccount: !data.user.is_anonymous })
 }
 
 Deno.serve(async (request) => {

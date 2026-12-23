@@ -13,11 +13,12 @@ interface Props {
   view: SessionView
   names: Names
   clock?: ClockState | null | undefined
+  ratings?: readonly [number, number] | null | undefined
   onResign: () => void
   onNewGame?: (() => void) | undefined
 }
 
-export function ScorePanel({ view, names, clock, onResign, onNewGame }: Props) {
+export function ScorePanel({ view, names, clock, ratings, onResign, onNewGame }: Props) {
   const { log } = view
   const playing = view.status === 'playing'
   return (
@@ -49,7 +50,10 @@ export function ScorePanel({ view, names, clock, onResign, onNewGame }: Props) {
             key={player}
             className={playing && view.turn === player ? 'score current' : 'score'}
           >
-            <span>{names.player(player)}</span>
+            <span>
+              {names.player(player)}
+              {ratings && <small> {ratings[player]}</small>}
+            </span>
             {clock && playing && view.turn === player && <Clock {...clock} />}
             <strong data-testid={`score-${player}`}>{view.scores[player]}</strong>
           </div>
@@ -59,7 +63,7 @@ export function ScorePanel({ view, names, clock, onResign, onNewGame }: Props) {
 
       <div className="history" tabIndex={0} role="region" aria-label={text.history}>
         {log.length === 0 ? (
-          <p>{clock ? text.clockStarts : text.noMoves}</p>
+          <p>{clock && !ratings ? text.clockStarts : text.noMoves}</p>
         ) : (
           <ol reversed>
             {log.toReversed().map((entry, i) => (
