@@ -4,6 +4,8 @@ A Georgian word board game for two, on one device or online. The name is a worki
 
 ## On this computer
 
+Needs [Node.js](https://nodejs.org) 22.18 or newer. Run everything in the `word-game` folder.
+
 ```bash
 npm install
 npm run dev              # the game on one device only
@@ -23,6 +25,8 @@ npm run e2e:online       # two real players against the local Supabase
 The first browser test run may need `npx playwright install chromium`.
 
 ## Going online
+
+These steps do not need Docker. Run `npm install` first.
 
 1. Create a project at [supabase.com](https://supabase.com/dashboard).
 2. In its Authentication settings, allow anonymous sign-ins. Players need no email or password.

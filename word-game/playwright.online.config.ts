@@ -1,11 +1,11 @@
-import { execFileSync } from 'node:child_process'
+import { execSync } from 'node:child_process'
 import { defineConfig, devices } from '@playwright/test'
 
 // These tests need the local Supabase: run `npm run supabase:start` first.
 const PORT = 4174
 const stack = Object.fromEntries(
   [
-    ...execFileSync('npx', ['supabase', 'status', '-o', 'env'], { encoding: 'utf8' }).matchAll(
+    ...execSync('npx supabase status -o env', { encoding: 'utf8' }).matchAll(
       /^(\w+)="(.*)"$/gm,
     ),
   ].map((match) => [match[1], match[2]]),
