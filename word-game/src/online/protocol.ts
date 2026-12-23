@@ -11,13 +11,37 @@ export const UNTIMED_TURNS = 2
 /** How long after the time is up a move still counts, to make up for a slow connection. */
 export const GRACE_MS = 2000
 
-/** Body of a request to the `game` Edge Function. */
+export const MAX_NAME_LENGTH = 20
+
+/** Whether a reported word is missing from the list, or should not be on it. */
+export type ReportKind = 'missing' | 'wrong'
+
+/** Where to send a browser's notifications, as in PushSubscription.toJSON(). */
+export interface PushTarget {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
+
+/** What a notification tells the player. Their browser turns it into text. */
+export interface PushMessage {
+  game: string
+  event: 'turn' | 'joined' | 'over' | 'rematch'
+}
+
+/** A request about one game. The answer is the game. */
 export type GameRequest =
-  | { action: 'create'; turnSeconds: TurnLimit }
-  | { action: 'join'; id: string }
+  | { action: 'create'; turnSeconds: TurnLimit; name?: string }
+  | { action: 'join'; id: string; name?: string }
   | { action: 'get'; id: string }
   /** `version` is the one the player saw, so a move cannot land on a changed game. */
   | { action: 'move'; id: string; version: number; move: Move }
+  /** Starts another game between the players of a finished one, or opens it if it exists. */
+  | { action: 'rematch'; id: string }
+
+/** A request about anything else. The answer is `{ done: true }`. */
+export type OtherRequest =
+  | { action: 'report'; word: string; kind: ReportKind }
+  | { action: 'notify'; target: PushTarget }
 
 export interface OnlineGame {
   id: string
@@ -25,6 +49,10 @@ export interface OnlineGame {
   version: number
   /** Whether both players are in. */
   full: boolean
+  /** What the players call themselves, if they said. */
+  names: readonly [string | null, string | null]
+  /** The next game between the same players, once one of them has asked for it. */
+  next: string | null
   /** Null without a time limit. */
   clock: {
     turnSeconds: number
@@ -43,4 +71,5 @@ export type ErrorCode =
   | 'stale'
   | 'illegal-move'
   | 'too-many-games'
+  | 'too-many-reports'
   | 'failed'

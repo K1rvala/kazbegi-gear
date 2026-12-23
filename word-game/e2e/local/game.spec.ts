@@ -1,12 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import type { Level } from '../../src/game/bot.ts'
 import { newGame, type GameState } from '../../src/game/game.ts'
 import { seeded } from '../../test/game/helpers.ts'
 
 const KEY = 'word-game/session/1'
 
 /** Opens the app on a saved game with known racks. */
-async function open(page: Page, first = 'კაციბბ_', second = 'უდააააა', change: Partial<GameState> = {}) {
+async function open(page: Page, first = 'კაციბბ_', second = 'უდააააა', change: Partial<GameState> = {}, computer?: Level) {
   const game: GameState = {
     ...newGame(seeded(1)),
     players: [
@@ -19,11 +20,12 @@ async function open(page: Page, first = 'კაციბბ_', second = 'უდ�
     ([key, session]) => {
       if (!localStorage.getItem(key!)) localStorage.setItem(key!, session!)
     },
-    [KEY, JSON.stringify({ game, log: [] })],
+    [KEY, JSON.stringify({ game, log: [], computer })],
   )
   await page.goto('/')
 }
 
+const TOGETHER = 'ორი მოთამაშე ერთ მოწყობილობაზე'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const reveal = (page: Page) => button(page, 'აჩვენე ჩემი ასოები').click()
 const square = (page: Page, row: number, col: number) =>
@@ -180,7 +182,7 @@ test('shows the winner and starts again', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'მოთამაშე 1-მა გაიმარჯვა' })).toBeVisible()
   await expect(page.getByTestId('score-0')).toHaveText('30')
   await expect(page.getByTestId('score-1')).toHaveText('-12')
-  await page.locator('.cover').getByRole('button', { name: 'ახალი თამაში' }).click()
+  await button(page, 'კიდევ ერთი თამაში').click()
   await expect(page.getByText('ტომარაში დარჩა 86 ასო')).toBeVisible()
   await expect(page.getByTestId('score-0')).toHaveText('0')
 })
@@ -204,10 +206,11 @@ test('resigning asks first and names who resigns', async ({ page }) => {
 test('starting over in mid-game needs confirming', async ({ page }) => {
   await open(page, undefined, undefined, { bag: [...'აბგ'] })
   await button(page, 'ახალი თამაში').click()
+  await expect(page.getByRole('dialog')).toContainText('მიმდინარე თამაში წაიშლება.')
   await page.getByRole('dialog').getByRole('button', { name: 'გაუქმება' }).click()
   await expect(page.getByText('ტომარაში დარჩა 3 ასო')).toBeVisible()
   await button(page, 'ახალი თამაში').click()
-  await button(page, 'თავიდან დაწყება').click()
+  await button(page, TOGETHER).click()
   await expect(page.getByText('ტომარაში დარჩა 86 ასო')).toBeVisible()
 })
 
@@ -232,6 +235,7 @@ test('offers a retry when the word list does not load', async ({ page }) => {
   await expect(page.getByText('ლექსიკონი ვერ ჩაიტვირთა.')).toBeVisible()
   await page.unroute('**/words.txt')
   await button(page, 'ხელახლა ცდა').click()
+  await button(page, TOGETHER).click()
   await expect(page.getByText('მოთამაშე 1-ის სვლაა')).toBeVisible()
 })
 
@@ -255,6 +259,7 @@ test('both players start with letters that make a word', async ({ page }) => {
   // With only one word allowed, a deal that does not check for it would hardly ever fit.
   await page.route('**/words.txt', (route) => route.fulfill({ body: 'დო\n' }))
   await page.goto('/')
+  await button(page, TOGETHER).click()
   const saved = () =>
     page.evaluate((key) => JSON.parse(localStorage.getItem(key)!) as { game: GameState }, KEY)
   const canSpell = ({ game }: { game: GameState }) =>
@@ -266,7 +271,7 @@ test('both players start with letters that make a word', async ({ page }) => {
   const first = await saved()
   expect(canSpell(first)).toEqual([true, true])
   await button(page, 'ახალი თამაში').click()
-  await button(page, 'თავიდან დაწყება').click()
+  await button(page, TOGETHER).click()
   await expect.poll(saved).not.toEqual(first)
   expect(canSpell(await saved())).toEqual([true, true])
 })
@@ -274,7 +279,65 @@ test('both players start with letters that make a word', async ({ page }) => {
 test('survives a damaged save', async ({ page }) => {
   await page.addInitScript((key) => localStorage.setItem(key, '{"game":{'), KEY)
   await page.goto('/')
+  await button(page, TOGETHER).click()
   await expect(page.getByText('ტომარაში დარჩა 86 ასო')).toBeVisible()
+})
+
+test('the computer answers without showing its letters', async ({ page }) => {
+  await open(page, 'კაციბბ_', 'დაოეკლმ', {}, 'hard')
+  // Its opponent need not hand the device over.
+  await lay(page, 'კაცი', 7, 7)
+  await button(page, 'სვლა').click()
+  await expect(status(page)).toHaveText('კომპიუტერი ფიქრობს…')
+  await expect(button(page, 'გამოტოვება')).toBeDisabled()
+  await expect(page.getByTestId('score-1')).not.toHaveText('0')
+  await expect(button(page, 'გამოტოვება')).toBeEnabled()
+  await expect(page.getByTestId('score-0')).toHaveText('18')
+  await expect(rack(page).getByRole('button', { name: 'ბ, 2 ქულა' })).toHaveCount(2)
+  await expect(rack(page).getByRole('button')).toHaveCount(7)
+})
+
+test('the computer still answers after a reload', async ({ page }) => {
+  await open(page, undefined, 'დაოეკლმ', { turn: 1 }, 'easy')
+  await page.reload()
+  await expect(page.getByTestId('score-1')).not.toHaveText('0')
+})
+
+test('a new game against the computer remembers the level', async ({ page }) => {
+  await page.goto('/')
+  await page.getByText('რთული', { exact: true }).click()
+  await button(page, 'ითამაშეთ კომპიუტერთან').click()
+  await expect(page.locator('.score').getByText('კომპიუტერი')).toBeVisible()
+  await expect(rack(page).getByRole('button')).toHaveCount(7)
+  await button(page, 'დანებება').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'დანებება' }).click()
+  await expect(page.getByRole('heading', { name: 'კომპიუტერმა გაიმარჯვა' })).toBeVisible()
+  await button(page, 'კიდევ ერთი თამაში').click()
+  await expect(page.locator('.score').getByText('კომპიუტერი')).toBeVisible()
+  await button(page, 'ახალი თამაში').click()
+  await expect(page.getByRole('radio', { name: 'რთული' })).toBeChecked()
+  expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([])
+})
+
+test('the start screen fits and has no accessibility violations', async ({ page }) => {
+  await page.goto('/')
+  await expect(button(page, 'ითამაშეთ კომპიუტერთან')).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([])
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
+})
+
+test('can be installed as an app', async ({ page }) => {
+  await page.goto('/')
+  const read = async (path: string) => page.request.get(new URL(path, page.url()).href)
+  const link = await page.locator('link[rel=manifest]').getAttribute('href')
+  const manifest = (await (await read(link!)).json()) as { icons: { src: string }[] }
+  for (const { src } of manifest.icons) {
+    const icon = await read(src)
+    expect(icon.headers()['content-type']).toBe('image/png')
+  }
 })
 
 test('fits the screen and has no accessibility violations', async ({ page }) => {

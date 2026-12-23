@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Move } from '../game/game.ts'
-import { fetchGame, joinGame, OnlineError, sendMove, watchGame } from '../online/client.ts'
+import { askRematch, fetchGame, joinGame, OnlineError, sendMove, watchGame } from '../online/client.ts'
 import { GRACE_MS, type OnlineGame as Answer } from '../online/protocol.ts'
 import { Confirm } from './Confirm.tsx'
 import { Invite } from './Invite.tsx'
+import { NameField } from './NameField.tsx'
 import { Notice } from './Notice.tsx'
+import { NotifyToggle } from './NotifyToggle.tsx'
+import { loadName, saveName } from './storage.ts'
 import { Table } from './Table.tsx'
 import { describeOnlineError, text } from './text.ts'
 
@@ -16,8 +19,36 @@ type Game = Answer & { endsAt: number | null }
 
 const codeOf = (error: unknown) => (error instanceof OnlineError ? error.code : 'offline')
 
-/** One seat in a game kept on the server. */
-export function OnlineGame({ id, isPlayable }: { id: string; isPlayable: (word: string) => boolean }) {
+interface Props {
+  id: string
+  isPlayable: (word: string) => boolean
+}
+
+/** A game kept on the server. Someone new to online play is first asked for a name. */
+export function OnlineGame(props: Props) {
+  const [name, setName] = useState(() => loadName() ?? '')
+  const [asked, setAsked] = useState(() => loadName() !== null)
+  if (asked) return <Seat {...props} name={name} />
+  return (
+    <Notice>
+      <h2>{text.invited}</h2>
+      <form
+        className="choices"
+        onSubmit={(event) => {
+          event.preventDefault()
+          saveName(name)
+          setAsked(true)
+        }}
+      >
+        <NameField value={name} onChange={setName} />
+        <button className="button primary">{text.join}</button>
+      </form>
+    </Notice>
+  )
+}
+
+/** One seat in the game. */
+function Seat({ id, isPlayable, name }: Props & { name: string }) {
   const [game, setGame] = useState<Game | null>(null)
   const [error, setError] = useState<OnlineError['code'] | null>(null)
   const [sending, setSending] = useState(false)
@@ -45,7 +76,7 @@ export function OnlineGame({ id, isPlayable }: { id: string; isPlayable: (word: 
   useEffect(() => {
     let active = true
     let stop = () => {}
-    joinGame(id).then(
+    joinGame(id, name).then(
       (joined) => {
         if (!active) return
         show(joined)
@@ -73,7 +104,17 @@ export function OnlineGame({ id, isPlayable }: { id: string; isPlayable: (word: 
       active = false
       stop()
     }
-  }, [id, attempt, show])
+  }, [id, name, attempt, show])
+
+  // For a player who has the game open behind other tabs.
+  const yourTurn = game?.full && game.view.status === 'playing' && game.view.turn === game.view.player
+  useEffect(() => {
+    if (!yourTurn) return
+    document.title = `● ${text.yourTurnTitle}`
+    return () => {
+      document.title = text.title
+    }
+  }, [yourTurn])
 
   if (!game) {
     return (
@@ -96,7 +137,13 @@ export function OnlineGame({ id, isPlayable }: { id: string; isPlayable: (word: 
     )
   }
 
-  if (!game.full) return <Invite turnSeconds={game.clock?.turnSeconds ?? null} />
+  if (!game.full) {
+    return (
+      <Invite turnSeconds={game.clock?.turnSeconds ?? null}>
+        <NotifyToggle />
+      </Invite>
+    )
+  }
 
   const move = async (next: Move) => {
     setSending(true)
@@ -112,7 +159,18 @@ export function OnlineGame({ id, isPlayable }: { id: string; isPlayable: (word: 
     }
   }
 
-  const names = text.onlineNames(game.view.player)
+  const rematch = async () => {
+    setSending(true)
+    try {
+      location.hash = `game=${(await askRematch(id)).id}`
+    } catch (e) {
+      setError(codeOf(e))
+      setSending(false)
+    }
+  }
+
+  const { player } = game.view
+  const names = text.onlineNames(player, game.names[player === 0 ? 1 : 0])
   return (
     <>
       <Table
@@ -125,11 +183,15 @@ export function OnlineGame({ id, isPlayable }: { id: string; isPlayable: (word: 
         problem={error && describeOnlineError(error)}
         onMove={(next) => void move(next)}
         onResign={() => setResigning(true)}
-      />
+        onRematch={() => void rematch()}
+        rematchOffered={game.next !== null}
+      >
+        <NotifyToggle />
+      </Table>
       {/* Not inside the table, which starts afresh when the opponent moves. */}
       {resigning && game.view.status === 'playing' && (
         <Confirm
-          title={names.confirmResign(game.view.player)}
+          title={names.confirmResign(player)}
           note={text.resignNote}
           action={text.resign}
           onConfirm={() => void move({ type: 'resign' })}

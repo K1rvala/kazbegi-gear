@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { createBot } from '../game/bot.ts'
 import { wordFinder } from '../game/deal.ts'
 import { onlineEnabled } from '../online/client.ts'
 import { LocalGame } from './LocalGame.tsx'
@@ -42,7 +43,10 @@ export function App() {
     [words],
   )
 
-  const canFormWord = useMemo(() => wordFinder(typeof words === 'string' ? [] : words), [words])
+  const [canFormWord, bot] = useMemo(() => {
+    const known = typeof words === 'string' ? new Set<string>() : words
+    return [wordFinder(known), createBot(known)]
+  }, [words])
 
   if (typeof words === 'string') {
     return (
@@ -63,7 +67,9 @@ export function App() {
     )
   }
 
-  if (!onlineEnabled || hash === '#local') return <LocalGame isPlayable={isPlayable} canFormWord={canFormWord} />
+  if (!onlineEnabled || hash === '#local') {
+    return <LocalGame isPlayable={isPlayable} canFormWord={canFormWord} bot={bot} />
+  }
   const id = /^#game=([0-9a-f-]+)$/i.exec(hash)?.[1]
   return id ? <OnlineGame key={id} id={id} isPlayable={isPlayable} /> : <Menu />
 }

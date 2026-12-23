@@ -19,6 +19,7 @@
     "build-function": "vite build --config vite.function.config.ts",
     "supabase:start": "npm run build-function && supabase start",
     "e2e:online": "playwright test --config playwright.online.config.ts",
+    "make-push-keys": "node scripts/make-push-keys.ts",
     "deploy:supabase": "npm run build-function && supabase db push && supabase functions deploy game --use-api"
   },
   "dependencies": {

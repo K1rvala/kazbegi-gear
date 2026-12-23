@@ -3,7 +3,7 @@ import { BLANK, tileValue } from '../game/tiles.ts'
 import type { LogEntry } from '../game/session.ts'
 import type { ErrorCode } from '../online/protocol.ts'
 
-/** What the players are called: by number on one device, you and your opponent online. */
+/** What the players are called: by number, by name, or you and your opponent. */
 export interface Names {
   player: (player: PlayerIndex) => string
   turn: (player: PlayerIndex) => string
@@ -11,6 +11,8 @@ export interface Names {
   resigned: (player: PlayerIndex) => string
   timedOut: (player: PlayerIndex) => string
   confirmResign: (player: PlayerIndex) => string
+  /** Shown while waiting for the opponent, when tiles can already be tried out. */
+  thinking: string
 }
 
 const localNames: Names = {
@@ -20,22 +22,34 @@ const localNames: Names = {
   resigned: (player) => `მოთამაშე ${player + 1} დანებდა`,
   timedOut: (player) => `მოთამაშე ${player + 1}-ს დრო ამოეწურა`,
   confirmResign: (player) => `მოთამაშე ${player + 1} ნებდება?`,
+  thinking: '',
 }
 
-const onlineNames = (you: PlayerIndex): Names => ({
-  player: (player) => (player === you ? 'თქვენ' : 'მეტოქე'),
+/** A name comes last in its sentence, as it would need an ending anywhere else. */
+const onlineNames = (you: PlayerIndex, opponent: string | null): Names => ({
+  player: (player) => (player === you ? 'თქვენ' : (opponent ?? 'მეტოქე')),
   turn: (player) => (player === you ? 'თქვენი სვლაა' : 'მეტოქის სვლაა'),
-  winner: (player) => (player === you ? 'თქვენ გაიმარჯვეთ' : 'მეტოქემ გაიმარჯვა'),
+  winner: (player) =>
+    player === you ? 'თქვენ გაიმარჯვეთ' : opponent ? `გაიმარჯვა: ${opponent}` : 'მეტოქემ გაიმარჯვა',
   resigned: (player) => (player === you ? 'თქვენ დანებდით' : 'მეტოქე დანებდა'),
   timedOut: (player) => (player === you ? 'დრო ამოგეწურათ' : 'მეტოქეს დრო ამოეწურა'),
   confirmResign: () => 'ნამდვილად ნებდებით?',
+  thinking: 'მეტოქის სვლაა. ამასობაში შეგიძლიათ თქვენი სვლა მოსინჯოთ.',
 })
+
+const computerNames: Names = {
+  ...onlineNames(0, null),
+  player: (player) => (player === 0 ? 'თქვენ' : 'კომპიუტერი'),
+  winner: (player) => (player === 0 ? 'თქვენ გაიმარჯვეთ' : 'კომპიუტერმა გაიმარჯვა'),
+  thinking: 'კომპიუტერი ფიქრობს…',
+}
 
 /** All interface text. Drafted by Claude, not yet checked by a native speaker. */
 export const text = {
   title: 'სიტყვა სიტყვაზე',
   localNames,
   onlineNames,
+  computerNames,
   loading: 'ლექსიკონი იტვირთება…',
   loadFailed: 'ლექსიკონი ვერ ჩაიტვირთა.',
   retry: 'ხელახლა ცდა',
@@ -55,8 +69,13 @@ export const text = {
   newGame: 'ახალი თამაში',
   cancel: 'გაუქმება',
   confirmPass: 'ნამდვილად გამოტოვებთ სვლას?',
-  confirmNewGame: 'დავიწყოთ თავიდან? ეს თამაში წაიშლება.',
-  confirmRestart: 'თავიდან დაწყება',
+  newGameNote: 'მიმდინარე თამაში წაიშლება.',
+  rematch: 'კიდევ ერთი თამაში',
+  rematchOffered: 'მეტოქეს კიდევ ერთი თამაში სურს.',
+  playComputer: 'ითამაშეთ კომპიუტერთან',
+  playTogether: 'ორი მოთამაშე ერთ მოწყობილობაზე',
+  level: 'სირთულე',
+  levels: { easy: 'მარტივი', medium: 'საშუალო', hard: 'რთული' },
   pickExchange: 'მონიშნეთ გასაცვლელი ასოები.',
   exchangeCount: (count: number) => `გაცვალე ${count}`,
   chooseLetter: 'რომელი ასო იყოს?',
@@ -75,7 +94,10 @@ export const text = {
   close: 'დახურვა',
   home: 'მთავარი',
   playOnline: 'ითამაშეთ ონლაინ',
-  playLocal: 'ორი მოთამაშე ერთ მოწყობილობაზე',
+  playLocal: 'ითამაშეთ ამ მოწყობილობაზე',
+  yourName: 'თქვენი სახელი',
+  invited: 'თქვენ თამაშში მოგიწვიეს',
+  join: 'თამაშის დაწყება',
   turnLimit: 'დრო ერთ სვლაზე',
   turnLimitOf: (seconds: number | null) =>
     seconds === null ? 'უვადოდ' : seconds >= 86_400 ? '1 დღე' : `${seconds / 60} წუთი`,
@@ -90,7 +112,26 @@ export const text = {
   copied: 'დაკოპირდა',
   share: 'გაზიარება',
   waitingToJoin: 'ველოდებით მეტოქეს…',
-  opponentThinking: 'მეტოქის სვლაა. ამასობაში შეგიძლიათ თქვენი სვლა მოსინჯოთ.',
+  yourTurnTitle: 'თქვენი სვლაა',
+  gameWith: (opponent: string | null) => opponent ?? 'მეტოქე',
+  gameState: {
+    waiting: 'მეტოქეს ელოდება',
+    'your-turn': 'თქვენი სვლაა',
+    'their-turn': 'მეტოქის სვლაა',
+    finished: 'დასრულდა',
+  },
+  notifyOff: 'შემატყობინეთ, როცა ჩემი სვლა იქნება',
+  notifyOn: 'შეტყობინებები ჩართულია',
+  notifyRefused: 'შეტყობინებები ვერ ჩაირთო. ნება დართეთ ბრაუზერის პარამეტრებში.',
+  report: 'სიტყვის შესახებ მოგვწერეთ',
+  word: 'სიტყვა',
+  reportKind: 'რა არის არასწორი?',
+  reportKinds: { missing: 'სიაში აკლია', wrong: 'სიაში ზედმეტია' },
+  reportGeorgian: 'ჩაწერეთ ერთი ქართული სიტყვა, 2-დან 15 ასომდე.',
+  reportListed: 'ეს სიტყვა სიაში უკვე არის.',
+  reportNotListed: 'ეს სიტყვა სიაში არ არის.',
+  reportThanks: 'გმადლობთ! სიტყვას შევამოწმებთ.',
+  send: 'გაგზავნა',
   premium: { D: '2ს', T: '3ს', d: '2ა', t: '3ა' },
   premiumName: {
     D: 'სიტყვა ორმაგად',
@@ -146,6 +187,8 @@ export function describeOnlineError(code: ErrorCode | 'offline'): string {
       return 'ამ თამაშში უკვე ორი მოთამაშეა.'
     case 'too-many-games':
       return 'ძალიან ბევრი ახალი თამაში დაიწყეთ. სცადეთ ერთ საათში.'
+    case 'too-many-reports':
+      return 'დღეს უკვე ბევრი სიტყვა გამოგვიგზავნეთ. სცადეთ ხვალ.'
     case 'illegal-move':
       return 'სერვერმა ეს სვლა არ მიიღო.'
     default:

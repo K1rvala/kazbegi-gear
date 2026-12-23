@@ -1,0 +1,61 @@
+name: Word game
+
+on:
+  push:
+    paths: ['word-game/**', '.github/workflows/word-game.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: word-game-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: word-game
+
+jobs:
+  unit:
+    name: Rules, words and server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: word-game/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  browser:
+    name: One device (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: chromium, projects: --project desktop --project phone }
+          - { browser: firefox, projects: --project firefox }
+          - { browser: webkit, projects: --project safari --project iphone }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: word-game/package-lock.json }
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run e2e -- --trace off --reporter=list ${{ matrix.projects }}
+
+  online:
+    name: Two players online
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: word-game/package-lock.json }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run supabase:start > /dev/null
+      - run: npm run e2e:online -- --trace off --reporter=list

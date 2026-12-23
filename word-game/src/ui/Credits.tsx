@@ -15,8 +15,8 @@ const SOURCES = [
 export function Credits() {
   const [open, setOpen] = useState(false)
   return (
-    <footer className="credits">
-      <button className="link" onClick={() => setOpen(true)}>
+    <>
+      <button className="link small" onClick={() => setOpen(true)}>
         {text.credits}
       </button>
       {open && (
@@ -38,7 +38,7 @@ export function Credits() {
           </button>
         </Dialog>
       )}
-    </footer>
+    </>
   )
 }
 

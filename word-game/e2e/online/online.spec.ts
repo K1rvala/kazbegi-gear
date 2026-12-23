@@ -1,5 +1,6 @@
+import { execFileSync } from 'node:child_process'
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { chromium, expect, test, type Browser, type Page } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { loadWordList } from '../../src/dictionary/load-node.ts'
 import { wordFinder } from '../../src/game/deal.ts'
@@ -26,7 +27,7 @@ async function lay(page: Page, word: string, row: number, col: number) {
 }
 
 /** Gives a waiting game known racks, before the second player joins. */
-async function setGame(id: string, change: Partial<GameState> = {}, secondsLeft?: number) {
+async function setGame(id: string, change: Partial<GameState> = {}, secondsLeft?: number, name = '') {
   const game: GameState = {
     ...newGame(seeded(1)),
     players: [
@@ -41,6 +42,7 @@ async function setGame(id: string, change: Partial<GameState> = {}, secondsLeft?
       session: {
         game,
         log: [],
+        names: [name || null, null],
         ...(secondsLeft && { clock: { turnSeconds: 180, deadline: Date.now() + secondsLeft * 1000 } }),
       },
     })
@@ -48,16 +50,26 @@ async function setGame(id: string, change: Partial<GameState> = {}, secondsLeft?
   expect(error).toBeNull()
 }
 
+/** Opens an invitation as someone who has not played online before. */
+async function accept(page: Page, url: string, name = '') {
+  await page.goto(url)
+  await page.getByLabel('თქვენი სახელი').fill(name)
+  await button(page, 'თამაშის დაწყება').click()
+}
+
 /** Two players, each in a browser of their own, in one game. */
-async function twoPlayers(browser: Browser, change?: Partial<GameState>, secondsLeft?: number) {
+async function twoPlayers(
+  browser: Browser, change?: Partial<GameState>, secondsLeft?: number, names: [string, string] = ['', ''],
+) {
   const [ana, beka] = await Promise.all(
     [0, 1].map(async () => (await browser.newContext()).newPage()),
   ) as [Page, Page]
   await ana.goto('/')
+  await ana.getByLabel('თქვენი სახელი').fill(names[0])
   await button(ana, 'ითამაშეთ ონლაინ').click()
   await expect(ana.getByRole('heading', { name: 'მოიწვიეთ მეტოქე' })).toBeVisible()
-  await setGame(idOf(ana), change, secondsLeft)
-  await beka.goto(await ana.getByLabel('მოსაწვევი ბმული').inputValue())
+  await setGame(idOf(ana), change, secondsLeft, names[0])
+  await accept(beka, await ana.getByLabel('მოსაწვევი ბმული').inputValue(), names[1])
   // Ana's page moves on by itself.
   await expect(rack(ana)).toBeVisible()
   await expect(rack(beka)).toBeVisible()
@@ -113,7 +125,7 @@ test('the chosen time starts after both first turns', async ({ browser }) => {
   await ana.getByText('3 წუთი').click()
   await button(ana, 'ითამაშეთ ონლაინ').click()
   await expect(ana.getByText('დრო ერთ სვლაზე: 3 წუთი.')).toBeVisible()
-  await beka.goto(ana.url())
+  await accept(beka, ana.url())
   const pass = async (page: Page) => {
     await button(page, 'გამოტოვება').click()
     await page.getByRole('dialog').getByRole('button', { name: 'გამოტოვება' }).click()
@@ -141,9 +153,216 @@ test('a player can resign while the opponent plays', async ({ browser }) => {
   await expect(beka.locator('.cover')).toContainText('თქვენ დანებდით')
 })
 
+test('players see each other’s names, also in the list of games', async ({ browser }) => {
+  const { ana, beka } = await twoPlayers(browser, {}, undefined, ['ანა', 'ბექა'])
+  await expect(ana.locator('.score').nth(1)).toContainText('ბექა')
+  await expect(beka.locator('.score').first()).toContainText('ანა')
+  await expect(ana).toHaveTitle('● თქვენი სვლაა')
+  await expect(beka).toHaveTitle('სიტყვა სიტყვაზე')
+
+  for (const [page, opponent, state] of [[ana, 'ბექა', 'თქვენი სვლაა'], [beka, 'ანა', 'მეტოქის სვლაა']] as const) {
+    await page.getByRole('link', { name: 'მთავარი' }).click()
+    const game = page.getByRole('navigation', { name: 'თქვენი თამაშები' }).getByRole('link')
+    await expect(game).toContainText(opponent)
+    await expect(game).toContainText(state)
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+    await expect(page.getByLabel('თქვენი სახელი')).toHaveValue(opponent === 'ანა' ? 'ბექა' : 'ანა')
+  }
+})
+
+test('a long name leaves room for the points on a phone', async ({ browser }) => {
+  const { ana } = await twoPlayers(browser, {}, undefined, ['', 'მ'.repeat(20)])
+  await ana.setViewportSize({ width: 360, height: 640 })
+  for (const player of [0, 1]) await expect(ana.getByTestId(`score-${player}`)).toBeInViewport({ ratio: 1 })
+  expect(await ana.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+})
+
+test('both players can move on to one more game', async ({ browser }) => {
+  const { ana, beka } = await twoPlayers(browser, {}, undefined, ['ანა', 'ბექა'])
+  const first = ana.url()
+  await button(ana, 'დანებება').click()
+  await ana.getByRole('dialog').getByRole('button', { name: 'დანებება' }).click()
+  await expect(beka.getByRole('heading', { name: 'თქვენ გაიმარჯვეთ' })).toBeVisible()
+  await button(ana, 'კიდევ ერთი თამაში').click()
+  await expect(rack(ana)).toBeVisible()
+  expect(ana.url()).not.toBe(first)
+
+  await expect(beka.getByText('მეტოქეს კიდევ ერთი თამაში სურს.')).toBeVisible()
+  await button(beka, 'კიდევ ერთი თამაში').click()
+  await expect(rack(beka)).toBeVisible()
+  expect(beka.url()).toBe(ana.url())
+  // The one who went second now begins.
+  await expect(button(beka, 'გამოტოვება')).toBeEnabled()
+  await expect(button(ana, 'გამოტოვება')).toBeDisabled()
+  await expect(ana.locator('.score').first()).toContainText('ბექა')
+})
+
+test('asking for another game at the same moment makes only one', async ({ browser }) => {
+  const { ana, beka } = await twoPlayers(browser)
+  await button(ana, 'დანებება').click()
+  await ana.getByRole('dialog').getByRole('button', { name: 'დანებება' }).click()
+  await expect(button(beka, 'კიდევ ერთი თამაში')).toBeVisible()
+  const first = idOf(ana)
+  await Promise.all([ana, beka].map((page) => button(page, 'კიდევ ერთი თამაში').click()))
+  await expect(rack(ana)).toBeVisible()
+  await expect(rack(beka)).toBeVisible()
+  expect(idOf(ana)).not.toBe(first)
+  expect(idOf(beka)).toBe(idOf(ana))
+})
+
+test('a player can report a word', async ({ browser }) => {
+  const { ana } = await twoPlayers(browser)
+  const word = 'ბაბბა'
+  await lay(ana, 'ბაბ', 7, 7)
+  await button(ana, 'სიტყვის შესახებ მოგვწერეთ').click()
+  const dialog = ana.getByRole('dialog')
+  // Starts with the word that has just been refused.
+  await expect(dialog.getByLabel('სიტყვა')).toHaveValue('ბაბ')
+  expect((await new AxeBuilder({ page: ana }).analyze()).violations).toEqual([])
+  await dialog.getByLabel('სიტყვა').fill('კაცი')
+  await button(ana, 'გაგზავნა').click()
+  await expect(dialog.getByRole('alert')).toHaveText('ეს სიტყვა სიაში უკვე არის.')
+  await dialog.getByLabel('სიტყვა').fill(word)
+  await button(ana, 'გაგზავნა').click()
+  await expect(dialog.getByRole('status')).toHaveText('გმადლობთ! სიტყვას შევამოწმებთ.')
+  await button(ana, 'დახურვა').click()
+  await expect(square(ana, 7, 7)).toHaveAccessibleName(/: ბ,/)
+  const { data } = await admin.from('word_reports').select('word, kind').eq('word', word)
+  expect(data).toContainEqual({ word, kind: 'missing' })
+})
+
+test('a player can turn notifications on and off', async ({ page, context }) => {
+  await context.grantPermissions(['notifications'])
+  // A test browser has no push service, so this stands in for one.
+  await page.addInitScript(() => {
+    let subscription: object | null = null
+    const target = {
+      endpoint: `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`,
+      keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) },
+    }
+    PushManager.prototype.getSubscription = async () => subscription as PushSubscription | null
+    PushManager.prototype.subscribe = async () =>
+      (subscription = {
+        toJSON: () => target,
+        unsubscribe: async () => !(subscription = null),
+      }) as unknown as PushSubscription
+  })
+  await page.goto('/')
+  await button(page, 'ითამაშეთ ონლაინ').click()
+  await button(page, 'შემატყობინეთ, როცა ჩემი სვლა იქნება').click()
+  await expect(button(page, 'შეტყობინებები ჩართულია')).toBeVisible()
+  const { data: game } = await admin.from('games').select('player_one').eq('id', idOf(page)).single()
+  const { data } = await admin.from('push_targets').select().eq('player', game!.player_one)
+  expect(data).toHaveLength(1)
+  await button(page, 'შეტყობინებები ჩართულია').click()
+  await expect(button(page, 'შემატყობინეთ, როცა ჩემი სვლა იქნება')).toBeVisible()
+})
+
+test('a push message becomes a notification, unless the game is in view', async ({ baseURL }) => {
+  // The lighter browser of the other tests refuses all notifications.
+  const browser = await chromium.launch({ channel: 'chromium' })
+  const context = await browser.newContext({ baseURL: baseURL! })
+  const page = await context.newPage()
+  await context.grantPermissions(['notifications'], { origin: baseURL! })
+  await page.goto('/')
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/sw.js')
+    await navigator.serviceWorker.ready
+  })
+  const cdp = await context.newCDPSession(page)
+  const registration = new Promise<string>((resolve) =>
+    cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations: [r] }) => r && resolve(r.registrationId)),
+  )
+  await cdp.send('ServiceWorker.enable')
+  const registrationId = await registration
+  const send = (game: string, event: string) =>
+    cdp.send('ServiceWorker.deliverPushMessage', {
+      origin: new URL(page.url()).origin, registrationId, data: JSON.stringify({ game, event }),
+    })
+  const shown = () =>
+    page.evaluate(async () => {
+      const { getNotifications } = ServiceWorkerRegistration.prototype
+      const all = await getNotifications.call(await navigator.serviceWorker.ready)
+      return all.map(({ title, body, tag }) => ({ title, body, tag }))
+    })
+
+  await page.evaluate(() => (location.hash = '#game=in-view'))
+  await send('in-view', 'turn')
+  await send('elsewhere', 'turn')
+  await expect.poll(shown).toEqual([{ title: 'სიტყვა სიტყვაზე', body: 'თქვენი სვლაა', tag: 'elsewhere' }])
+  await send('elsewhere', 'over')
+  await expect.poll(async () => (await shown()).map((n) => n.body)).toEqual(['თამაში დასრულდა'])
+
+  // Nobody can click a notification in a test, so this tells the worker that someone did.
+  await context.serviceWorkers()[0]!.evaluate(`(async () => {
+    const [notification] = await registration.getNotifications()
+    dispatchEvent(new NotificationEvent('notificationclick', { notification }))
+  })()`)
+  await expect(page).toHaveURL(/#game=elsewhere$/)
+  await browser.close()
+})
+
+test('a check against bots comes before signing in, if it is on', async ({ page }) => {
+  await page.route('https://challenges.cloudflare.com/**', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: `window.turnstile = {
+        render: (place, options) => { setTimeout(() => options.callback('token for ' + options.sitekey)); return '1' },
+        remove() {},
+      }`,
+    }),
+  )
+  const signUp = page.waitForRequest('**/auth/v1/signup')
+  await page.goto(process.env.CHECKED_URL!)
+  await button(page, 'ითამაშეთ ონლაინ').click()
+  expect((await signUp).postDataJSON()).toMatchObject({
+    gotrue_meta_security: { captcha_token: 'token for test-site-key' },
+  })
+  await expect(page.getByLabel('მოსაწვევი ბმული')).toBeVisible()
+  await expect(page.locator('.bot-check')).toHaveCount(0)
+})
+
+test('without the bot check’s script, signing in can be retried', async ({ page }) => {
+  await page.route('https://challenges.cloudflare.com/**', (route) => route.abort())
+  await page.goto(process.env.CHECKED_URL!)
+  await button(page, 'ითამაშეთ ონლაინ').click()
+  await expect(page.getByRole('alert')).toHaveText('კავშირი ვერ დამყარდა. სცადეთ თავიდან.')
+  await expect(button(page, 'ითამაშეთ ონლაინ')).toBeEnabled()
+})
+
+test('the nightly clean-up deletes only what is old', async () => {
+  const player = async () => {
+    const client = connect(SUPABASE_PUBLISHABLE_KEY!)
+    return (await client.auth.signInAnonymously()).data.user!.id
+  }
+  const [ana, beka] = [await player(), await player()]
+  const days = (count: number) => new Date(Date.now() - count * 86_400_000).toISOString()
+  const add = async (second: string | null, status: string, age: number) => {
+    const id = crypto.randomUUID()
+    const session = { game: { turn: 0, status }, log: [] }
+    expect((await admin.rpc('create_game', { new_id: id, player: ana, second_player: second, session })).error).toBeNull()
+    expect((await admin.from('games').update({ updated_at: days(age) }).eq('id', id)).error).toBeNull()
+    return id
+  }
+  const old = [await add(null, 'playing', 8), await add(beka, 'finished', 31), await add(beka, 'playing', 91)]
+  const kept = [await add(null, 'playing', 6), await add(beka, 'finished', 29), await add(beka, 'playing', 89)]
+  // The function is not open to the API, so this does what the nightly job does.
+  const sql = (query: string) =>
+    execFileSync('docker', ['exec', 'supabase_db_word-game', 'psql', '-U', 'postgres', '-Atc', query], { encoding: 'utf8' }).trim()
+  const gone = await player()
+  sql(`update auth.users set created_at = now() - interval '31 days', last_sign_in_at = now() - interval '31 days' where id in ('${gone}', '${ana}')`)
+  expect(sql(`select command from cron.job where jobname = 'clean-up'`)).toBe('select public.clean_up()')
+  sql('select public.clean_up()')
+
+  const { data } = await admin.from('games').select('id').in('id', [...old, ...kept])
+  expect(data!.map((row) => row.id).sort()).toEqual(kept.sort())
+  const users = sql(`select id from auth.users where id in ('${gone}', '${ana}', '${beka}')`).split('\n')
+  expect(users.sort()).toEqual([ana, beka].sort())
+})
+
 test('a third player is told the game is full', async ({ browser, page }) => {
   const { ana } = await twoPlayers(browser)
-  await page.goto(ana.url())
+  await accept(page, ana.url())
   await expect(page.getByText('ამ თამაშში უკვე ორი მოთამაშეა.')).toBeVisible()
 })
 
@@ -180,7 +399,7 @@ test('works without live updates, by looking now and then', async ({ browser }) 
 })
 
 test('an unknown game says so', async ({ page }) => {
-  await page.goto('/#game=00000000-0000-4000-8000-000000000000')
+  await accept(page, '/#game=00000000-0000-4000-8000-000000000000')
   await expect(page.getByText('ასეთი თამაში ვერ მოიძებნა.')).toBeVisible()
   await page.getByRole('link', { name: 'მთავარი' }).click()
   await expect(button(page, 'ითამაშეთ ონლაინ')).toBeVisible()
@@ -188,7 +407,8 @@ test('an unknown game says so', async ({ page }) => {
 
 test('the game on one device is still there', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('link', { name: 'ორი მოთამაშე ერთ მოწყობილობაზე' }).click()
+  await page.getByRole('link', { name: 'ითამაშეთ ამ მოწყობილობაზე' }).click()
+  await button(page, 'ორი მოთამაშე ერთ მოწყობილობაზე').click()
   await expect(page.getByText('მოთამაშე 1-ის სვლაა')).toBeVisible()
 })
 
@@ -215,7 +435,14 @@ test('the database keeps every secret from players', async () => {
     expect((await client.from('games').delete().eq('id', game.id)).error?.code).toBe(DENIED)
     const save = { game: game.id, expected_version: 0, second_player: null, new_session: {} }
     expect((await client.rpc('save_game', save)).error?.code).toBe(DENIED)
-    expect((await client.rpc('create_game', { player: game.id, session: {} })).error?.code).toBe(DENIED)
+    expect((await client.rpc('create_game', { new_id: game.id, player: game.id, second_player: null, session: {} })).error?.code).toBe(DENIED)
+    for (const table of ['word_reports', 'push_targets']) {
+      expect((await client.from(table).select()).error?.code).toBe(DENIED)
+      expect((await client.from(table).insert({})).error?.code).toBe(DENIED)
+    }
+    expect((await client.rpc('report_word', { player: game.id, word: 'კაცი', kind: 'wrong' })).error?.code).toBe(DENIED)
+    expect((await client.rpc('add_push_target', { player: game.id, endpoint: '', p256dh: '', auth: '' })).error?.code).toBe(DENIED)
+    expect((await client.rpc('clean_up')).error?.code).toBe(DENIED)
   }
   expect((await ana.from('games').select()).data).toHaveLength(1)
   expect((await stranger.from('games').select()).data).toEqual([])

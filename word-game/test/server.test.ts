@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { wordFinder, type CanFormWord } from '../src/game/deal.ts'
 import { newGame, type GameState } from '../src/game/game.ts'
-import type { OnlineGame } from '../src/online/protocol.ts'
+import type { OnlineGame, PushMessage } from '../src/online/protocol.ts'
 import { handle, type Context, type Store, type StoredGame } from '../src/server/handler.ts'
 import { lay, seeded } from './game/helpers.ts'
 
@@ -10,12 +10,16 @@ const games = new Map<string, StoredGame>()
 let beforeSave = () => {}
 let time = 0
 let canFormWord: CanFormWord
+let limited = false
+let ids: string[] = []
+let told: [player: string, message: PushMessage][] = []
+let saved: unknown[] = []
 
 const store: Store = {
-  async create(player, session) {
-    const game = { id: ID, version: 0, playerOne: player, playerTwo: null, session }
-    games.set(ID, game)
-    return game
+  async create(game) {
+    if (limited) return null
+    if (!games.has(game.id)) games.set(game.id, { ...game, version: 0 })
+    return game.id
   },
   load: async (id) => structuredClone(games.get(id) ?? null),
   async save(game) {
@@ -24,10 +28,20 @@ const store: Store = {
     games.set(game.id, { ...game, version: game.version + 1 })
     return true
   },
+  async report(...report) {
+    if (limited) return false
+    saved.push(report)
+    return true
+  },
+  async addTarget(...target) {
+    saved.push(target)
+  },
 }
 const context: Context = { store, isPlayable: (word) => word === 'კაცი',
   canFormWord: (rack) => canFormWord(rack),
-  random: seeded(1), now: () => time }
+  random: seeded(1), now: () => time,
+  newId: () => ids.shift() ?? ID,
+  notify: (...message) => told.push(message) }
 const ask = (player: string, input: unknown) => handle(input, player, context)
 const game = async (player: string, input: unknown) => {
   const { status, body } = await ask(player, input)
@@ -45,6 +59,9 @@ beforeEach(async () => {
   time = 1_000_000
   canFormWord = () => true
   beforeSave = () => {}
+  limited = false
+  ids = []
+  saved = []
   games.clear()
   await game('ana', { action: 'create' })
   await game('beka', { action: 'join', id: ID })
@@ -57,6 +74,7 @@ beforeEach(async () => {
     ],
   }
   games.set(ID, { ...stored, session: { game: state, log: [] } })
+  told = []
 })
 
 describe('seats', () => {
@@ -79,12 +97,14 @@ describe('seats', () => {
   })
 
   it.each([{ action: 'get', id: ID }, move(0, PASS)])('hides a waiting game from strangers: $action', async (input) => {
+    games.clear()
     await game('ana', { action: 'create' })
     expect(await refusal('gio', input)).toEqual([404, 'not-found'])
     expect(games.get(ID)!.playerTwo).toBeNull()
   })
 
   it('gives the seat to only one of two players joining together', async () => {
+    games.clear()
     await game('ana', { action: 'create' })
     beforeSave = () => {
       beforeSave = () => {}
@@ -98,6 +118,7 @@ describe('seats', () => {
 describe('starting racks', () => {
   it('let both players form a word', async () => {
     canFormWord = wordFinder(['დო'])
+    games.clear()
     await game('ana', { action: 'create' })
     for (const { rack } of games.get(ID)!.session.game.players) expect(canFormWord(rack)).toBe(true)
   })
@@ -169,6 +190,7 @@ describe('time limit', () => {
   const LIMIT = 180_000
   /** A game past the untimed turns, with ana to move and her clock just started. */
   const timed = async () => {
+    games.clear()
     await game('ana', { action: 'create', turnSeconds: 180 })
     await game('beka', { action: 'join', id: ID })
     await game('ana', move(1, PASS))
@@ -177,6 +199,7 @@ describe('time limit', () => {
   const look = (player: string) => game(player, { action: 'get', id: ID })
 
   it('starts after each player’s first turn', async () => {
+    games.clear()
     await game('ana', { action: 'create', turnSeconds: 180 })
     const idle = { clock: { turnSeconds: 180, remainingMs: null } }
     expect(await game('beka', { action: 'join', id: ID })).toMatchObject(idle)
@@ -246,6 +269,157 @@ describe('time limit', () => {
 
   it.each([0, 5, -180, '180', {}])('refuses a limit of %j', async (turnSeconds) => {
     expect(await refusal('ana', { action: 'create', turnSeconds })).toEqual([400, 'bad-request'])
+  })
+})
+
+describe('names', () => {
+  const names = async (ana: unknown, beka?: unknown) => {
+    games.clear()
+    await game('ana', { action: 'create', name: ana })
+    return (await game('beka', { action: 'join', id: ID, name: beka })).names
+  }
+
+  it('are shown to both players and stay during the game', async () => {
+    expect(await names('ანა', 'ბექა')).toEqual(['ანა', 'ბექა'])
+    expect((await game('ana', move(1, PASS))).names).toEqual(['ანა', 'ბექა'])
+    expect((await game('beka', { action: 'get', id: ID })).names).toEqual(['ანა', 'ბექა'])
+  })
+
+  it('are optional', async () => {
+    expect(await names(undefined)).toEqual([null, null])
+    expect(await names('  ', 7)).toEqual([null, null])
+  })
+
+  it('are cleaned and cut short', async () => {
+    expect(await names(' ან\u202Eა\n  ბ ', 'ა'.repeat(50))).toEqual(['ანა ბ', 'ა'.repeat(20)])
+  })
+})
+
+describe('rematch', () => {
+  const NEXT = ID.replace(/1$/, '2')
+  const OTHER = ID.replace(/1$/, '3')
+  const REMATCH = { action: 'rematch', id: ID }
+  const finish = async () => {
+    games.clear()
+    await game('ana', { action: 'create', turnSeconds: 180, name: 'ანა' })
+    await game('beka', { action: 'join', id: ID })
+    await game('ana', move(1, { type: 'resign' }))
+    told = []
+    ids = [NEXT, OTHER]
+  }
+
+  it('starts a new game with the seats changed and the same time limit', async () => {
+    await finish()
+    expect(await game('ana', REMATCH)).toMatchObject({
+      id: NEXT, version: 0, full: true, names: [null, 'ანა'],
+      clock: { turnSeconds: 180, remainingMs: null },
+      view: { player: 1, status: 'playing', scores: [0, 0], log: [] },
+    })
+    expect(games.get(NEXT)).toMatchObject({ playerOne: 'beka', playerTwo: 'ana' })
+    expect(told).toEqual([['beka', { game: NEXT, event: 'rematch' }]])
+  })
+
+  it('leads the other player to the same game', async () => {
+    await finish()
+    await game('ana', REMATCH)
+    expect((await game('beka', { action: 'get', id: ID })).next).toBe(NEXT)
+    expect(await game('beka', REMATCH)).toMatchObject({ id: NEXT, view: { player: 0 } })
+    expect(games.size).toBe(2)
+  })
+
+  it('makes only one game when both ask at the same moment', async () => {
+    await finish()
+    beforeSave = () => {
+      beforeSave = () => {}
+      const old = games.get(ID)!
+      games.set(ID, { ...old, version: old.version + 1, session: { ...old.session, next: OTHER } })
+    }
+    expect(await refusal('ana', REMATCH)).toEqual([409, 'stale'])
+    expect((await game('ana', REMATCH)).id).toBe(OTHER)
+  })
+
+  it('can be asked for again after failing halfway', async () => {
+    await finish()
+    limited = true
+    expect(await refusal('ana', REMATCH)).toEqual([429, 'too-many-games'])
+    limited = false
+    expect((await game('ana', REMATCH)).id).toBe(NEXT)
+  })
+
+  it('is only for the players of a finished game', async () => {
+    expect(await refusal('ana', REMATCH)).toEqual([409, 'stale'])
+    await finish()
+    expect(await refusal('gio', REMATCH)).toEqual([403, 'game-full'])
+  })
+})
+
+describe('notifications', () => {
+  it('tell the creator that someone joined', async () => {
+    games.clear()
+    await game('ana', { action: 'create' })
+    await game('beka', { action: 'join', id: ID })
+    expect(told).toEqual([['ana', { game: ID, event: 'joined' }]])
+  })
+
+  it('tell the opponent about a turn and the end', async () => {
+    await game('ana', move(1, PASS))
+    await game('beka', move(2, { type: 'resign' }))
+    expect(told).toEqual([
+      ['beka', { game: ID, event: 'turn' }],
+      ['ana', { game: ID, event: 'over' }],
+    ])
+  })
+
+  it('are not sent for refused moves', async () => {
+    await refusal('beka', move(1, PASS))
+    beforeSave = () => games.set(ID, { ...games.get(ID)!, version: 9 })
+    await refusal('ana', move(1, PASS))
+    expect(told).toEqual([])
+  })
+
+  const keys = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }
+  it.each([
+    'https://fcm.googleapis.com/fcm/send/abc',
+    'https://updates.push.services.mozilla.com/wpush/v2/abc',
+    'https://web.push.apple.com/abc',
+    'https://wns2-par02p.notify.windows.com/w/?token=abc',
+  ])('can go to %s', async (endpoint) => {
+    expect(await ask('ana', { action: 'notify', target: { endpoint, keys } })).toEqual({ status: 200, body: { done: true } })
+    expect(saved).toEqual([['ana', { endpoint, keys }]])
+  })
+
+  it.each([
+    ['another host', { endpoint: 'https://example.com/', keys }],
+    ['a host that only looks right', { endpoint: 'https://fcm.googleapis.com.example.com/', keys }],
+    ['a user name that looks like a host', { endpoint: 'https://fcm.googleapis.com@example.com/', keys }],
+    ['another port', { endpoint: 'https://fcm.googleapis.com:8080/', keys }],
+    ['an unsafe connection', { endpoint: 'http://fcm.googleapis.com/', keys }],
+    ['no address', { keys }],
+    ['no keys', { endpoint: 'https://fcm.googleapis.com/' }],
+    ['a short key', { endpoint: 'https://fcm.googleapis.com/', keys: { ...keys, auth: 'a' } }],
+  ])('refuse %s', async (_name, target) => {
+    expect(await refusal('ana', { action: 'notify', target })).toEqual([400, 'bad-request'])
+  })
+})
+
+describe('reports', () => {
+  it('are saved with the player', async () => {
+    await ask('ana', { action: 'report', word: 'კაცი', kind: 'wrong' })
+    expect(saved).toEqual([['ana', 'კაცი', 'wrong']])
+  })
+
+  it('are limited', async () => {
+    limited = true
+    expect(await refusal('ana', { action: 'report', word: 'კაცი', kind: 'wrong' })).toEqual([429, 'too-many-reports'])
+  })
+
+  it.each([
+    ['one letter', { word: 'კ', kind: 'missing' }],
+    ['more than fits the board', { word: 'კ'.repeat(16), kind: 'missing' }],
+    ['other letters', { word: 'word', kind: 'missing' }],
+    ['another kind', { word: 'კაცი', kind: 'rude' }],
+  ])('refuse %s', async (_name, report) => {
+    expect(await refusal('ana', { action: 'report', ...report })).toEqual([400, 'bad-request'])
   })
 })
 

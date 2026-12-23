@@ -1,6 +1,6 @@
 # სიტყვა სიტყვაზე
 
-A Georgian word board game for two, on one device or online. The name is a working title.
+A Georgian word board game: against the computer, for two on one device, or online. The name is a working title.
 
 ## On this computer
 
@@ -8,7 +8,7 @@ Needs [Node.js](https://nodejs.org) 22.18 or newer. Run everything in the `word-
 
 ```bash
 npm install
-npm run dev              # the game on one device only
+npm run dev              # without online play
 npm test                 # rules, word list and server logic
 npm run e2e              # browser tests of the game on one device
 ```
@@ -22,7 +22,9 @@ npm run dev
 npm run e2e:online       # two real players against the local Supabase
 ```
 
-The first browser test run may need `npx playwright install chromium`.
+The first browser test run may need `npx playwright install chromium`. GitHub runs all tests on every
+push, also in Firefox and in WebKit, the engine of Safari (`.github/workflows/word-game.yml`).
+To do the same here, install those browsers and set `ALL_BROWSERS=1`.
 
 ## Going online
 
@@ -45,6 +47,33 @@ These steps do not need Docker. Run `npm install` first.
 Run step 3 again after changing the word list, the rules or the server, and step 5 with it,
 so that the browser and the server agree.
 
+### Notifications (optional)
+
+They tell players that it is their turn when the game is closed. Without them everything else works.
+
+1. Run `npm run make-push-keys` once and do the two things it prints.
+2. Repeat steps 3 and 5 above.
+
+The game must be on an `https://` address. On an iPhone, players must first add it to the home screen.
+
+### Keeping bots out (optional)
+
+1. Create a free [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile) widget for
+   your address.
+2. Put its **site** key in `.env.local` as `VITE_TURNSTILE_SITE_KEY`, then build and upload the site.
+3. Turn on CAPTCHA protection in Supabase's Authentication settings and enter the **secret** key there.
+   Do this last: from then on, a site without the key cannot sign anyone in.
+
+### Words that players report
+
+They are in the table `word_reports`. In Supabase's SQL editor:
+
+```sql
+select kind, word, count(*) from word_reports group by kind, word order by count(*) desc;
+```
+
+Add good ones to `data/allow.txt` and bad ones to `data/block.txt`, then run `npm run build-words`.
+
 ## How online play works
 
 - `src/game` holds the rules. The browser uses them to preview a move, and the Edge Function
@@ -58,4 +87,13 @@ so that the browser and the server agree.
   checks it whenever someone asks for the game, so no scheduled job is needed.
 - A player is an anonymous account kept in the browser. Clearing the browser's data, or changing
   device, loses the seat.
-- The invitation link gives the free seat to whoever opens it first.
+- The invitation link gives the free seat to whoever accepts it first.
+- A rematch is a new game with the seats changed. Its id is saved in the finished game first, so two
+  players who ask at the same moment get the same one.
+- A job in the database deletes, every night, invitations nobody took after 7 days, finished games
+  after 30, other games untouched for 90, and accounts without games after 30.
+
+## How the computer plays
+
+`src/game/bot.ts` lists every legal play and picks one by points: the best on the hard level, weaker
+ones on the others. It is given only what a player in its seat may see, so it does not cheat.

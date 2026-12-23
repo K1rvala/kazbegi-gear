@@ -3,13 +3,17 @@
 import { createClient } from '@supabase/supabase-js'
 import wordList from '../../public/words.txt?raw'
 import { wordFinder } from '../game/deal.ts'
+import type { PushMessage } from '../online/protocol.ts'
 import { handle, type Reply } from './handler.ts'
-import { supabaseStore } from './store.ts'
+import { push, type PushKeys } from './push.ts'
+import { pushTargets, removeTarget, supabaseStore } from './store.ts'
 
 declare const Deno: {
   env: { get(name: string): string | undefined }
   serve(handler: (request: Request) => Promise<Response>): void
 }
+
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void }
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -22,6 +26,23 @@ const admin = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   { auth: { persistSession: false, autoRefreshToken: false } },
 )
+
+/** Notifications are optional: without these secrets the game works, and stays silent. */
+const [publicKey, privateKey, contact] = ['PUSH_PUBLIC_KEY', 'PUSH_PRIVATE_KEY', 'PUSH_CONTACT'].map((name) =>
+  Deno.env.get(name),
+)
+const pushKeys: PushKeys | null = publicKey && privateKey && contact ? { publicKey, privateKey, contact } : null
+
+async function pushAll(player: string, message: PushMessage, keys: PushKeys) {
+  const targets = await pushTargets(admin, player)
+  const results = await Promise.allSettled(
+    targets.map(async (target) => {
+      if (!(await push(target, message, keys))) await removeTarget(admin, target.endpoint)
+    }),
+  )
+  for (const result of results) if (result.status === 'rejected') console.error(result.reason)
+}
+
 const context = {
   store: supabaseStore(admin),
   isPlayable: (word: string) => words.has(word),
@@ -29,6 +50,10 @@ const context = {
   // Tiles must not be guessable, so Math.random is not good enough here.
   random: () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32,
   now: Date.now,
+  newId: () => crypto.randomUUID(),
+  notify: (player: string, message: PushMessage) => {
+    if (pushKeys) EdgeRuntime.waitUntil(pushAll(player, message, pushKeys).catch(console.error))
+  },
 }
 
 async function respond(request: Request): Promise<Reply> {

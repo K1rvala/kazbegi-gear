@@ -1,13 +1,15 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import type { Placement } from '../game/board.ts'
 import type { Move } from '../game/game.ts'
 import { evaluatePlay, RACK_SIZE } from '../game/play.ts'
 import type { SessionView } from '../game/session.ts'
 import { BLANK, shuffle } from '../game/tiles.ts'
+import { onlineEnabled } from '../online/client.ts'
 import { BoardView } from './BoardView.tsx'
 import { Confirm } from './Confirm.tsx'
 import { Credits } from './Credits.tsx'
 import { Dialog } from './Dialog.tsx'
+import { ReportWord } from './ReportWord.tsx'
 import { ScorePanel, type ClockState } from './ScorePanel.tsx'
 import { describeError, text, type Names } from './text.ts'
 import { TileFace } from './TileFace.tsx'
@@ -35,12 +37,20 @@ interface Props {
   onMove: (move: Move) => void
   /** Must ask first: this can be pressed by accident. */
   onResign: () => void
+  /** Must ask first, as it ends the game. */
   onNewGame?: () => void
+  /** Starts another game with the same opponent. Offered once this one is over. */
+  onRematch: () => void
+  /** The opponent has asked for that already. */
+  rematchOffered?: boolean
+  /** More to offer below the rack. */
+  children?: ReactNode
 }
 
 /** One turn: the player's choices are held here until they become a move. */
 export function Table(props: Props) {
   const { view, names, shared, busy, problem, clock, isPlayable, onMove, onResign, onNewGame } = props
+  const { onRematch, rematchOffered, children } = props
   const { rack, board, log } = view
   const last = log.at(-1)
   const finished = view.status === 'finished'
@@ -54,7 +64,7 @@ export function Table(props: Props) {
   /** Rack places marked for exchange, or null when not exchanging. */
   const [marked, setMarked] = useState<number[] | null>(null)
   const [blankAt, setBlankAt] = useState<Omit<Pending, 'letter' | 'blank'> | null>(null)
-  const [asking, setAsking] = useState<'pass' | 'new-game' | null>(null)
+  const [passing, setPassing] = useState(false)
   const [drag, setDrag] = useState<{ index: number; x: number; y: number } | null>(null)
   const justDragged = useRef(false)
 
@@ -120,6 +130,7 @@ export function Table(props: Props) {
 
   const placements = pending.map(({ row, col, letter, blank }) => ({ row, col, letter, blank }))
   const preview = pending.length > 0 ? evaluatePlay(board, placements, isPlayable) : null
+  const unknown = preview?.ok === false && preview.error.code === 'unknown-words' ? preview.error.words : null
   const onBoard = new Set(pending.map((p) => p.index))
   const dragged = drag && {
     ...drag,
@@ -147,7 +158,7 @@ export function Table(props: Props) {
         names={names}
         clock={clock}
         onResign={onResign}
-        onNewGame={onNewGame && (() => (finished ? onNewGame() : setAsking('new-game')))}
+        onNewGame={onNewGame}
       />
 
       <section className="hand" aria-label={text.rack}>
@@ -161,15 +172,11 @@ export function Table(props: Props) {
                   ? names.timedOut(last.player)
                   : text.finalNote}
             </p>
-            {onNewGame ? (
-              <button className="button primary" onClick={onNewGame}>
-                {text.newGame}
-              </button>
-            ) : (
-              <a className="button primary" href="#">
-                {text.home}
-              </a>
-            )}
+            {rematchOffered && <p role="status">{text.rematchOffered}</p>}
+            {problem && <p role="alert">{problem}</p>}
+            <button className="button primary" disabled={busy} onClick={onRematch}>
+              {text.rematch}
+            </button>
           </div>
         ) : !revealed ? (
           <div className="cover">
@@ -190,7 +197,7 @@ export function Table(props: Props) {
               ) : marked ? (
                 text.pickExchange
               ) : !preview ? (
-                view.turn === view.player ? text.hint : text.opponentThinking
+                view.turn === view.player ? text.hint : names.thinking
               ) : preview.ok ? (
                 <>
                   <span>{preview.words.map((w) => w.word).join(', ')}</span>
@@ -267,14 +274,18 @@ export function Table(props: Props) {
                 >
                   {text.exchange}
                 </button>
-                <button className="button" disabled={!canMove} onClick={() => setAsking('pass')}>
+                <button className="button" disabled={!canMove} onClick={() => setPassing(true)}>
                   {text.pass}
                 </button>
               </div>
             )}
           </>
         )}
-        <Credits />
+        <footer className="extras">
+          {children}
+          {onlineEnabled && <ReportWord suggestion={unknown?.[0]} isPlayable={isPlayable} />}
+          <Credits />
+        </footer>
       </section>
 
       {dragged && (
@@ -302,12 +313,12 @@ export function Table(props: Props) {
         </Dialog>
       )}
 
-      {asking && (
+      {passing && (
         <Confirm
-          title={asking === 'pass' ? text.confirmPass : text.confirmNewGame}
-          action={asking === 'pass' ? text.pass : text.confirmRestart}
-          onConfirm={() => (asking === 'pass' ? onMove({ type: 'pass' }) : onNewGame?.())}
-          onClose={() => setAsking(null)}
+          title={text.confirmPass}
+          action={text.pass}
+          onConfirm={() => onMove({ type: 'pass' })}
+          onClose={() => setPassing(false)}
         />
       )}
     </main>

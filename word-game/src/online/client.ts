@@ -1,5 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ErrorCode, GameRequest, OnlineGame, TurnLimit } from './protocol.ts'
+import { passBotCheck } from './bot-check.ts'
+import type {
+  ErrorCode,
+  GameRequest,
+  OnlineGame,
+  OtherRequest,
+  PushTarget,
+  ReportKind,
+  TurnLimit,
+} from './protocol.ts'
 
 const URL = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -27,7 +36,8 @@ function signIn() {
     const { auth } = await getClient()
     const { data } = await auth.getSession()
     if (data.session) return
-    const { error } = await auth.signInAnonymously()
+    const captchaToken = await passBotCheck()
+    const { error } = await auth.signInAnonymously(captchaToken ? { options: { captchaToken } } : undefined)
     if (error) throw new OnlineError('offline')
   })().catch((error: unknown) => {
     signingIn = undefined
@@ -36,17 +46,19 @@ function signIn() {
   return signingIn
 }
 
-async function send(request: GameRequest): Promise<OnlineGame> {
+type Answer<R> = R extends GameRequest ? OnlineGame : { done: true }
+
+async function send<R extends GameRequest | OtherRequest>(request: R): Promise<Answer<R>> {
   await signIn()
   const { functions } = await getClient()
-  const { data, error } = await functions.invoke<OnlineGame>('game', { body: request })
+  const { data, error } = await functions.invoke<Answer<R>>('game', { body: request })
   if (data) return data
   const response = (error as { context?: unknown } | null)?.context
   const body: unknown = response instanceof Response ? await response.json().catch(() => null) : null
   throw new OnlineError((body as { error?: ErrorCode } | null)?.error ?? 'offline')
 }
 
-async function request(body: GameRequest): Promise<OnlineGame> {
+async function request<R extends GameRequest | OtherRequest>(body: R): Promise<Answer<R>> {
   try {
     return await send(body)
   } catch (error) {
@@ -59,18 +71,30 @@ async function request(body: GameRequest): Promise<OnlineGame> {
   }
 }
 
-export const createGame = (turnSeconds: TurnLimit) => request({ action: 'create', turnSeconds })
+export const createGame = (turnSeconds: TurnLimit, name: string) =>
+  request({ action: 'create', turnSeconds, name })
 export const fetchGame = (id: string) => request({ action: 'get', id })
 export const sendMove = (game: OnlineGame, move: Extract<GameRequest, { action: 'move' }>['move']) =>
   request({ action: 'move', id: game.id, version: game.version, move })
 
 /** Takes the free seat, or returns the game if this player already has one. */
-export const joinGame = (id: string) =>
-  request({ action: 'join', id }).catch((error: unknown) => {
+export const joinGame = (id: string, name: string) =>
+  request({ action: 'join', id, name }).catch((error: unknown) => {
     // Someone changed the game at that moment. Look again: the seat may still be free.
-    if (error instanceof OnlineError && error.code === 'stale') return request({ action: 'join', id })
+    if (error instanceof OnlineError && error.code === 'stale') return request({ action: 'join', id, name })
     throw error
   })
+
+/** Opens the next game with the same opponent. */
+export const askRematch = (id: string) =>
+  request({ action: 'rematch', id }).catch((error: unknown) => {
+    // The opponent asked at the same moment; now there is a game to open.
+    if (error instanceof OnlineError && error.code === 'stale') return request({ action: 'rematch', id })
+    throw error
+  })
+
+export const reportWord = (word: string, kind: ReportKind) => request({ action: 'report', word, kind })
+export const saveTarget = (target: PushTarget) => request({ action: 'notify', target })
 
 /** Calls `onChange` when the game may have changed. Returns a function that stops it. */
 export function watchGame(id: string, onChange: () => void): () => void {
@@ -100,18 +124,36 @@ export function watchGame(id: string, onChange: () => void): () => void {
   }
 }
 
+export interface GameSummary {
+  id: string
+  updatedAt: Date
+  opponent: string | null
+  state: 'waiting' | 'your-turn' | 'their-turn' | 'finished'
+}
+
 /** This player's latest games, without signing in anyone new. */
-export async function recentGames(): Promise<{ id: string; updatedAt: Date }[]> {
+export async function recentGames(): Promise<GameSummary[]> {
   const db = await getClient()
   const { data: auth } = await db.auth.getSession()
   if (!auth.session) return []
   const { data } = await db
     .from('games')
-    .select('id, updated_at')
+    .select('id, updated_at, player_one, player_two, names, turn, finished')
     .order('updated_at', { ascending: false })
-    .limit(5)
-  return (data ?? []).map((row) => ({
-    id: row.id as string,
-    updatedAt: new Date(row.updated_at as string),
-  }))
+    .limit(10)
+  return (data ?? []).map((row) => {
+    const seat = row.player_one === auth.session!.user.id ? 0 : 1
+    return {
+      id: row.id as string,
+      updatedAt: new Date(row.updated_at as string),
+      opponent: (row.names as OnlineGame['names'])[seat === 0 ? 1 : 0],
+      state: row.finished
+        ? 'finished'
+        : row.player_two === null
+          ? 'waiting'
+          : row.turn === seat
+            ? 'your-turn'
+            : 'their-turn',
+    }
+  })
 }

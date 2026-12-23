@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Notice } from './Notice.tsx'
 import { text } from './text.ts'
 
 /** Shown to the first player until someone opens the link, which is this page's address. */
-export function Invite({ turnSeconds }: { turnSeconds: number | null }) {
+export function Invite({ turnSeconds, children }: { turnSeconds: number | null; children: ReactNode }) {
   const [copied, setCopied] = useState(false)
   const link = location.href
   return (
@@ -42,6 +42,7 @@ export function Invite({ turnSeconds }: { turnSeconds: number | null }) {
         )}
       </div>
       <p role="status">{text.waitingToJoin}</p>
+      {children}
       <a href="#">{text.home}</a>
     </Notice>
   )
