@@ -10,7 +10,8 @@
     "check-word": "node scripts/check-word.ts",
     "evaluate": "node scripts/evaluate.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build-words": "node scripts/build-word-list.ts"
   },
   "dependencies": {
     "dictionary-ka": "^2.0.0",
