@@ -7,19 +7,36 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
     "check-word": "node scripts/check-word.ts",
     "evaluate": "node scripts/evaluate.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "build-words": "node scripts/build-word-list.ts"
+    "build-words": "node scripts/build-word-list.ts",
+    "e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/noto-sans-georgian": "^5.3.2",
+    "@fontsource-variable/noto-serif-georgian": "^5.3.2",
     "dictionary-ka": "^2.0.0",
-    "hunspell-wasm": "^0.3.0"
+    "hunspell-wasm": "^0.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.63.0",
     "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "typescript": "^7.1.2",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "playwright-core": "1.63.0"
   }
 }

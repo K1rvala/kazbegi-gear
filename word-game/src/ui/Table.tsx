@@ -1,0 +1,288 @@
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import type { Placement } from '../game/board.ts'
+import type { Move } from '../game/game.ts'
+import { evaluatePlay, RACK_SIZE } from '../game/play.ts'
+import { BLANK, shuffle } from '../game/tiles.ts'
+import { BoardView } from './BoardView.tsx'
+import { Dialog } from './Dialog.tsx'
+import { ScorePanel } from './ScorePanel.tsx'
+import type { Session } from './session.ts'
+import { describeError, text } from './text.ts'
+import { TileFace } from './TileFace.tsx'
+
+const ALPHABET = [...'აბგდევზთიკლმნოპჟრსტუფქღყშჩცძწჭხჯჰ']
+/** Pointer travel, in pixels, that turns a tap into a drag. */
+const DRAG_DISTANCE = 6
+
+/** A tile put on the board this turn. `index` is its place in the player's rack. */
+export interface Pending extends Placement {
+  index: number
+}
+
+interface Props {
+  session: Session
+  isPlayable: (word: string) => boolean
+  onMove: (move: Move) => void
+  onNewGame: () => void
+}
+
+/** One turn: the player's choices are held here until they become a move. */
+export function Table({ session, isPlayable, onMove, onNewGame }: Props) {
+  const { game, log } = session
+  const { rack } = game.players[game.turn]
+  const finished = game.status === 'finished'
+
+  const [revealed, setRevealed] = useState(false)
+  const [order, setOrder] = useState(() => rack.map((_, index) => index))
+  const [pending, setPending] = useState<Pending[]>([])
+  const [selected, setSelected] = useState<number | null>(null)
+  /** Rack places marked for exchange, or null when not exchanging. */
+  const [marked, setMarked] = useState<number[] | null>(null)
+  const [blankAt, setBlankAt] = useState<Omit<Pending, 'letter' | 'blank'> | null>(null)
+  const [asking, setAsking] = useState<'pass' | 'new-game' | null>(null)
+  const [drag, setDrag] = useState<{ index: number; x: number; y: number } | null>(null)
+  const justDragged = useRef(false)
+
+  const put = (tile: Pending) =>
+    // Moving a tile, or covering another pending one, sends the old one back.
+    setPending((all) => [
+      ...all.filter((p) => p.index !== tile.index && !(p.row === tile.row && p.col === tile.col)),
+      tile,
+    ])
+
+  const place = (index: number, row: number, col: number) => {
+    if (game.board[row]![col]) return
+    setSelected(null)
+    const current = pending.find((p) => p.index === index)
+    if (current) put({ ...current, row, col })
+    else if (rack[index] === BLANK) setBlankAt({ index, row, col })
+    else put({ index, row, col, letter: rack[index]!, blank: false })
+  }
+
+  const recall = (index: number) => setPending((all) => all.filter((p) => p.index !== index))
+
+  const clickSquare = (row: number, col: number) => {
+    if (justDragged.current) return
+    const here = pending.find((p) => p.row === row && p.col === col)
+    if (selected !== null) place(selected, row, col)
+    else if (here) recall(here.index)
+  }
+
+  const clickRackTile = (index: number) => {
+    if (justDragged.current) return
+    if (marked) setMarked(marked.includes(index) ? marked.filter((i) => i !== index) : [...marked, index])
+    else setSelected(selected === index ? null : index)
+  }
+
+  const startDrag = (event: ReactPointerEvent, index: number) => {
+    if (event.button !== 0 || marked) return
+    const { clientX, clientY, pointerId } = event
+    let dragging = false
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return
+      dragging ||= Math.hypot(e.clientX - clientX, e.clientY - clientY) > DRAG_DISTANCE
+      if (dragging) setDrag({ index, x: e.clientX, y: e.clientY })
+    }
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      setDrag(null)
+      if (!dragging || e.type === 'pointercancel') return
+      // The browser may still send a click for this gesture.
+      justDragged.current = true
+      setTimeout(() => (justDragged.current = false))
+      const under = document.elementFromPoint(e.clientX, e.clientY)
+      const square = under?.closest<HTMLElement>('[data-row]')
+      if (square) place(index, Number(square.dataset.row), Number(square.dataset.col))
+      else if (under?.closest('.rack')) recall(index)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }
+
+  const placements = pending.map(({ row, col, letter, blank }) => ({ row, col, letter, blank }))
+  const preview = pending.length > 0 ? evaluatePlay(game.board, placements, isPlayable) : null
+  const onBoard = new Set(pending.map((p) => p.index))
+  const dragged = drag && {
+    ...drag,
+    tile: pending.find((p) => p.index === drag.index) ?? {
+      letter: rack[drag.index]!,
+      blank: rack[drag.index] === BLANK,
+    },
+  }
+
+  return (
+    <main className="table">
+      <BoardView
+        board={game.board}
+        pending={pending}
+        lastSquares={log.at(-1)?.squares ?? []}
+        invalid={preview?.ok === false}
+        draggedIndex={drag?.index ?? null}
+        canPlace={selected !== null || drag !== null}
+        onSquare={clickSquare}
+        onTilePointerDown={startDrag}
+      />
+
+      <ScorePanel session={session} onNewGame={() => (finished ? onNewGame() : setAsking('new-game'))} />
+
+      <section className="hand" aria-label={text.rack}>
+        {finished ? (
+          <div className="cover">
+            <h2>{game.winner === null ? text.draw : text.winner(game.winner)}</h2>
+            <p>
+              {text.finished}. {text.finalNote}
+            </p>
+            <button className="button primary" onClick={onNewGame}>
+              {text.newGame}
+            </button>
+          </div>
+        ) : !revealed ? (
+          <div className="cover">
+            <h2>{text.turnOf(game.turn)}</h2>
+            <p>{text.handOver}</p>
+            <button className="button primary" autoFocus onClick={() => setRevealed(true)}>
+              {text.reveal}
+            </button>
+          </div>
+        ) : (
+          <>
+            <p className={`status ${preview ? (preview.ok ? 'good' : 'bad') : ''}`} role="status">
+              {marked ? (
+                text.pickExchange
+              ) : !preview ? (
+                text.hint
+              ) : preview.ok ? (
+                <>
+                  <span>{preview.words.map((w) => w.word).join(', ')}</span>
+                  <strong>{text.points(preview.score)}</strong>
+                </>
+              ) : (
+                describeError(preview.error)
+              )}
+            </p>
+
+            <div className="rack">
+              {order.map((index) => {
+                const away = onBoard.has(index) || drag?.index === index || blankAt?.index === index
+                const tile = rack[index]!
+                return away ? (
+                  <span key={index} className="slot" />
+                ) : (
+                  <button
+                    key={index}
+                    className="tile"
+                    aria-label={text.tile(tile, tile === BLANK)}
+                    aria-pressed={marked ? marked.includes(index) : selected === index}
+                    onClick={() => clickRackTile(index)}
+                    onPointerDown={(event) => startDrag(event, index)}
+                  >
+                    <TileFace letter={tile} blank={tile === BLANK} />
+                  </button>
+                )
+              })}
+            </div>
+
+            {marked ? (
+              <div className="actions">
+                <button
+                  className="button primary"
+                  disabled={marked.length === 0}
+                  onClick={() => onMove({ type: 'exchange', tiles: marked.map((index) => rack[index]!) })}
+                >
+                  {text.exchangeCount(marked.length)}
+                </button>
+                <button className="button" onClick={() => setMarked(null)}>
+                  {text.cancel}
+                </button>
+              </div>
+            ) : (
+              <div className="actions">
+                <button
+                  className="button primary"
+                  disabled={!preview?.ok}
+                  onClick={() => onMove({ type: 'play', placements })}
+                >
+                  {text.play}
+                </button>
+                {pending.length > 0 ? (
+                  <button className="button" onClick={() => setPending([])}>
+                    {text.recall}
+                  </button>
+                ) : (
+                  <button
+                    className="button"
+                    onClick={() => setOrder(shuffle(order.map(String), Math.random).map(Number))}
+                  >
+                    {text.shuffle}
+                  </button>
+                )}
+                <button
+                  className="button"
+                  disabled={game.bag.length < RACK_SIZE}
+                  onClick={() => {
+                    setPending([])
+                    setSelected(null)
+                    setMarked([])
+                  }}
+                >
+                  {text.exchange}
+                </button>
+                <button className="button" onClick={() => setAsking('pass')}>
+                  {text.pass}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {dragged && (
+        <span className="tile ghost" style={{ left: dragged.x, top: dragged.y }} aria-hidden>
+          <TileFace letter={dragged.tile.letter} blank={dragged.tile.blank} />
+        </span>
+      )}
+
+      {blankAt && (
+        <Dialog title={text.chooseLetter} onClose={() => setBlankAt(null)}>
+          <div className="letters">
+            {ALPHABET.map((letter) => (
+              <button
+                key={letter}
+                className="tile"
+                onClick={() => {
+                  put({ ...blankAt, letter, blank: true })
+                  setBlankAt(null)
+                }}
+              >
+                {letter}
+              </button>
+            ))}
+          </div>
+        </Dialog>
+      )}
+
+      {asking && (
+        <Dialog
+          title={asking === 'pass' ? text.confirmPass : text.confirmNewGame}
+          onClose={() => setAsking(null)}
+        >
+          <div className="actions">
+            <button
+              className="button primary"
+              onClick={() => (asking === 'pass' ? onMove({ type: 'pass' }) : onNewGame())}
+            >
+              {asking === 'pass' ? text.pass : text.confirmRestart}
+            </button>
+            <button className="button" onClick={() => setAsking(null)}>
+              {text.cancel}
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </main>
+  )
+}
