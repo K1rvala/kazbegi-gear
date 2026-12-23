@@ -340,6 +340,22 @@ test('can be installed as an app', async ({ page }) => {
   }
 })
 
+for (const [name, width, height] of [['iPhone 15', 393, 659], ['iPhone SE', 375, 667]] as const) {
+  test(`every button is in view on an ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await open(page)
+    await reveal(page)
+    await expect(button(page, 'გამოტოვება')).toBeInViewport({ ratio: 1 })
+    await lay(page, 'კაცი', 7, 7)
+    for (const label of ['სვლა', 'დაბრუნება', 'გაცვლა', 'გამოტოვება']) {
+      await expect(button(page, label)).toBeInViewport({ ratio: 1 })
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    // Labels must not run out of their buttons.
+    expect(await page.locator('.actions .button').evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).length)).toBe(0)
+  })
+}
+
 test('fits the screen and has no accessibility violations', async ({ page }) => {
   await open(page)
   await reveal(page)

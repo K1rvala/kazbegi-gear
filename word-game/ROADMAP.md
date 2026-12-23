@@ -33,7 +33,7 @@ a fluent Georgian speaker should check the words and texts.
 | Tests | Number | Command |
 | --- | --- | --- |
 | Rules, words, computer opponent, server | 257 | `npm test` |
-| Browser, one device (desktop and phone size) | 52 | `npm run e2e` |
+| Browser, one device (desktop and phone size) | 56 | `npm run e2e` |
 | Browser, two players online (needs Docker) | 24 | `npm run e2e:online` |
 
 GitHub runs them on every push, the ones for one device also in Firefox and Safari's engine.
