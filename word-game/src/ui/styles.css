@@ -445,7 +445,30 @@ h1 {
 }
 
 /* ---- Dialogs and messages */
+.credits {
+  line-height: 1.2;
+}
+
+.credits > .link {
+  padding: 0.25rem 0;
+  font-size: 0.8125rem;
+}
+
+dialog ul {
+  margin: 0 0 1.25rem;
+  padding-left: 1.25rem;
+}
+
+dialog li + li {
+  margin-top: 0.5rem;
+}
+
+dialog a {
+  color: inherit;
+}
+
 dialog {
+  text-align: left;
   width: min(27rem, 100vw - 2rem);
   padding: 1.5rem;
   border: 0;
@@ -640,8 +663,14 @@ dialog p:first-of-type {
     font-size: 1.125rem;
   }
 
+  .panel header,
+  .panel nav {
+    gap: 0.75rem;
+  }
+
   .panel h1 {
     overflow: hidden;
+    font-size: 1.0625rem;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

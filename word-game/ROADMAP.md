@@ -6,7 +6,7 @@ Status on 23 December 2026. How to install, run and deploy is in [README.md](REA
 
 The game is built and works, on one device and online. Online play has so far run only against a
 test copy of Supabase, so **the next step is to put it online**. Before many people are invited,
-the word list needs a credit line, and a fluent Georgian speaker should check the words and texts.
+a fluent Georgian speaker should check the words and texts.
 
 | Part | State |
 | --- | --- |
@@ -28,7 +28,7 @@ the word list needs a credit line, and a fluent Georgian speaker should check th
 | Tests | Number | Command |
 | --- | --- | --- |
 | Rules, words, server | 195 | `npm test` |
-| Browser, one device (desktop and phone size) | 38 | `npm run e2e` |
+| Browser, one device (desktop and phone size) | 40 | `npm run e2e` |
 | Browser, two players online (needs Docker) | 14 | `npm run e2e:online` |
 
 All pass. Browser tests run only in Chromium, so Safari and Firefox are untested. Nothing runs the
@@ -44,8 +44,7 @@ tests automatically yet.
 
 ### 2. Before inviting many people
 
-- [ ] **Claude:** credit the word list's sources inside the game. Part of it comes from Kevin
-      Scannell's list under CC BY 4.0, which requires credit. The public page lacks it today.
+- [x] **Claude:** credit the word list's sources inside the game, as their licences require
 - [ ] **Fluent speaker:** check the texts in `src/ui/text.ts`
 - [ ] **Fluent speaker:** check the word list. In a sample of 300 words about 2% were wrong, and real
       words are missing too.

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createGame, OnlineError, recentGames } from '../online/client.ts'
 import { TURN_LIMITS, type TurnLimit } from '../online/protocol.ts'
+import { Credits } from './Credits.tsx'
 import { Notice } from './Notice.tsx'
 import { describeOnlineError, text } from './text.ts'
 
@@ -71,6 +72,7 @@ export function Menu() {
           </ul>
         </nav>
       )}
+      <Credits />
     </Notice>
   )
 }

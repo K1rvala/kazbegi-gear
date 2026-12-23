@@ -235,6 +235,22 @@ test('offers a retry when the word list does not load', async ({ page }) => {
   await expect(page.getByText('მოთამაშე 1-ის სვლაა')).toBeVisible()
 })
 
+test('credits the authors of the word list', async ({ page }) => {
+  await open(page)
+  await button(page, 'ლექსიკონის წყაროები').click()
+  const dialog = page.getByRole('dialog', { name: 'ლექსიკონის წყაროები' })
+  for (const author of ['Gabriel Margiani', 'Dato Bumbeishvili', 'Kevin Scannell']) {
+    await expect(dialog).toContainText(author)
+  }
+  await expect(dialog.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible()
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => v.id)).toEqual([])
+  const licences = await dialog.getByRole('link', { name: 'ლიცენზიების სრული ტექსტი' }).getAttribute('href')
+  expect(await (await page.request.get(new URL(licences!, page.url()).href)).text()).toContain('Kevin Scannell')
+  await button(page, 'დახურვა').click()
+  await expect(dialog).toHaveCount(0)
+})
+
 test('survives a damaged save', async ({ page }) => {
   await page.addInitScript((key) => localStorage.setItem(key, '{"game":{'), KEY)
   await page.goto('/')

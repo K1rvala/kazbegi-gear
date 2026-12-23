@@ -191,6 +191,7 @@ test('the game on one device is still there', async ({ page }) => {
 test('menu and invitation have no accessibility violations', async ({ page }) => {
   await page.goto('/')
   await expect(button(page, 'ითამაშეთ ონლაინ')).toBeVisible()
+  await expect(button(page, 'ლექსიკონის წყაროები')).toBeVisible()
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
   await button(page, 'ითამაშეთ ონლაინ').click()
   await expect(page.getByLabel('მოსაწვევი ბმული')).toBeVisible()

@@ -6,6 +6,7 @@ import type { SessionView } from '../game/session.ts'
 import { BLANK, shuffle } from '../game/tiles.ts'
 import { BoardView } from './BoardView.tsx'
 import { Confirm } from './Confirm.tsx'
+import { Credits } from './Credits.tsx'
 import { Dialog } from './Dialog.tsx'
 import { ScorePanel, type ClockState } from './ScorePanel.tsx'
 import { describeError, text, type Names } from './text.ts'
@@ -273,6 +274,7 @@ export function Table(props: Props) {
             )}
           </>
         )}
+        <Credits />
       </section>
 
       {dragged && (
