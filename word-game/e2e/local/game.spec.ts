@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { newGame, type GameState } from '../src/game/game.ts'
-import { seeded } from '../test/game/helpers.ts'
+import { newGame, type GameState } from '../../src/game/game.ts'
+import { seeded } from '../../test/game/helpers.ts'
 
 const KEY = 'word-game/session/1'
 

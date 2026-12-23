@@ -219,8 +219,14 @@ h1 {
   font-size: 1.75rem;
 }
 
-.link {
+.panel nav {
+  display: flex;
   flex: none;
+  gap: 1rem;
+}
+
+.link {
+  color: inherit;
   padding: 0.5rem 0;
   border: 0;
   background: none;
@@ -275,7 +281,7 @@ h1 {
 
 .history li {
   display: grid;
-  grid-template-columns: 1.5rem 1fr auto;
+  grid-template-columns: 1fr auto;
   gap: 0.5rem;
   padding: 0.4rem 0;
   border-top: 1px solid var(--wall-deep);
@@ -389,12 +395,17 @@ h1 {
 }
 
 .button {
+  display: inline-grid;
+  place-items: center;
   min-height: 2.75rem;
   padding: 0.5rem 1rem;
   border: 2px solid var(--ink);
   border-radius: 3px;
   background: transparent;
+  color: inherit;
   font-weight: 600;
+  text-align: center;
+  text-decoration: none;
 }
 
 .button:hover:not(:disabled) {
@@ -457,6 +468,60 @@ dialog h2 {
   min-height: 100dvh;
   padding: 1.5rem;
   text-align: center;
+}
+
+.notice > * {
+  max-width: 28rem;
+}
+
+.notice h1 {
+  max-width: none;
+  font-size: clamp(2rem, 9vw, 3.5rem);
+}
+
+.notice a:not(.button) {
+  color: inherit;
+  text-underline-offset: 0.25em;
+}
+
+.notice .actions {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+}
+
+.choices {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  margin-top: 1rem;
+}
+
+.link-box {
+  width: 100%;
+  padding: 0.75rem;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+}
+
+.notice nav h2 {
+  margin: 1rem 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.notice ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notice li a {
+  display: block;
+  padding: 0.6rem;
 }
 
 /* ---- Phones and portrait tablets: one column, board edge to edge */

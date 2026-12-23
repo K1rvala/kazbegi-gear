@@ -15,11 +15,16 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build-words": "node scripts/build-word-list.ts",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "build-function": "vite build --config vite.function.config.ts",
+    "supabase:start": "npm run build-function && supabase start",
+    "e2e:online": "playwright test --config playwright.online.config.ts",
+    "deploy:supabase": "npm run build-function && supabase db push && supabase functions deploy game --use-api"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-georgian": "^5.3.2",
     "@fontsource-variable/noto-serif-georgian": "^5.3.2",
+    "@supabase/supabase-js": "^2.121.0",
     "dictionary-ka": "^2.0.0",
     "hunspell-wasm": "^0.3.0",
     "react": "^19.3.1",
@@ -32,6 +37,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "supabase": "^3.8.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"

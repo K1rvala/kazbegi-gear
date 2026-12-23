@@ -2,12 +2,12 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Placement } from '../game/board.ts'
 import type { Move } from '../game/game.ts'
 import { evaluatePlay, RACK_SIZE } from '../game/play.ts'
+import type { SessionView } from '../game/session.ts'
 import { BLANK, shuffle } from '../game/tiles.ts'
 import { BoardView } from './BoardView.tsx'
 import { Dialog } from './Dialog.tsx'
 import { ScorePanel } from './ScorePanel.tsx'
-import type { Session } from './session.ts'
-import { describeError, text } from './text.ts'
+import { describeError, text, type Names } from './text.ts'
 import { TileFace } from './TileFace.tsx'
 
 const ALPHABET = [...'აბგდევზთიკლმნოპჟრსტუფქღყშჩცძწჭხჯჰ']
@@ -20,19 +20,27 @@ export interface Pending extends Placement {
 }
 
 interface Props {
-  session: Session
+  view: SessionView
+  names: Names
+  /** Both players use this device, so the rack stays hidden until asked for. */
+  shared?: boolean
+  /** A move is on its way to the server. */
+  busy?: boolean
+  /** Something to tell the player, such as a lost connection. */
+  problem?: string | null
   isPlayable: (word: string) => boolean
   onMove: (move: Move) => void
-  onNewGame: () => void
+  onNewGame?: () => void
 }
 
 /** One turn: the player's choices are held here until they become a move. */
-export function Table({ session, isPlayable, onMove, onNewGame }: Props) {
-  const { game, log } = session
-  const { rack } = game.players[game.turn]
-  const finished = game.status === 'finished'
+export function Table({ view, names, shared, busy, problem, isPlayable, onMove, onNewGame }: Props) {
+  const { rack, board, log } = view
+  const finished = view.status === 'finished'
+  /** Online, tiles can be tried out while waiting, but not played. */
+  const canMove = view.turn === view.player && !busy
 
-  const [revealed, setRevealed] = useState(false)
+  const [revealed, setRevealed] = useState(!shared)
   const [order, setOrder] = useState(() => rack.map((_, index) => index))
   const [pending, setPending] = useState<Pending[]>([])
   const [selected, setSelected] = useState<number | null>(null)
@@ -51,7 +59,7 @@ export function Table({ session, isPlayable, onMove, onNewGame }: Props) {
     ])
 
   const place = (index: number, row: number, col: number) => {
-    if (game.board[row]![col]) return
+    if (board[row]![col]) return
     setSelected(null)
     const current = pending.find((p) => p.index === index)
     if (current) put({ ...current, row, col })
@@ -104,7 +112,7 @@ export function Table({ session, isPlayable, onMove, onNewGame }: Props) {
   }
 
   const placements = pending.map(({ row, col, letter, blank }) => ({ row, col, letter, blank }))
-  const preview = pending.length > 0 ? evaluatePlay(game.board, placements, isPlayable) : null
+  const preview = pending.length > 0 ? evaluatePlay(board, placements, isPlayable) : null
   const onBoard = new Set(pending.map((p) => p.index))
   const dragged = drag && {
     ...drag,
@@ -117,7 +125,7 @@ export function Table({ session, isPlayable, onMove, onNewGame }: Props) {
   return (
     <main className="table">
       <BoardView
-        board={game.board}
+        board={board}
         pending={pending}
         lastSquares={log.at(-1)?.squares ?? []}
         invalid={preview?.ok === false}
@@ -127,22 +135,32 @@ export function Table({ session, isPlayable, onMove, onNewGame }: Props) {
         onTilePointerDown={startDrag}
       />
 
-      <ScorePanel session={session} onNewGame={() => (finished ? onNewGame() : setAsking('new-game'))} />
+      <ScorePanel
+        view={view}
+        names={names}
+        onNewGame={onNewGame && (() => (finished ? onNewGame() : setAsking('new-game')))}
+      />
 
       <section className="hand" aria-label={text.rack}>
         {finished ? (
           <div className="cover">
-            <h2>{game.winner === null ? text.draw : text.winner(game.winner)}</h2>
+            <h2>{view.winner === null ? text.draw : names.winner(view.winner)}</h2>
             <p>
               {text.finished}. {text.finalNote}
             </p>
-            <button className="button primary" onClick={onNewGame}>
-              {text.newGame}
-            </button>
+            {onNewGame ? (
+              <button className="button primary" onClick={onNewGame}>
+                {text.newGame}
+              </button>
+            ) : (
+              <a className="button primary" href="#">
+                {text.home}
+              </a>
+            )}
           </div>
         ) : !revealed ? (
           <div className="cover">
-            <h2>{text.turnOf(game.turn)}</h2>
+            <h2>{names.turn(view.turn)}</h2>
             <p>{text.handOver}</p>
             <button className="button primary" autoFocus onClick={() => setRevealed(true)}>
               {text.reveal}
@@ -150,11 +168,16 @@ export function Table({ session, isPlayable, onMove, onNewGame }: Props) {
           </div>
         ) : (
           <>
-            <p className={`status ${preview ? (preview.ok ? 'good' : 'bad') : ''}`} role="status">
-              {marked ? (
+            <p
+              className={`status ${problem ? 'bad' : preview ? (preview.ok ? 'good' : 'bad') : ''}`}
+              role="status"
+            >
+              {problem ? (
+                problem
+              ) : marked ? (
                 text.pickExchange
               ) : !preview ? (
-                text.hint
+                view.turn === view.player ? text.hint : text.opponentThinking
               ) : preview.ok ? (
                 <>
                   <span>{preview.words.map((w) => w.word).join(', ')}</span>
@@ -190,7 +213,7 @@ export function Table({ session, isPlayable, onMove, onNewGame }: Props) {
               <div className="actions">
                 <button
                   className="button primary"
-                  disabled={marked.length === 0}
+                  disabled={!canMove || marked.length === 0}
                   onClick={() => onMove({ type: 'exchange', tiles: marked.map((index) => rack[index]!) })}
                 >
                   {text.exchangeCount(marked.length)}
@@ -203,7 +226,7 @@ export function Table({ session, isPlayable, onMove, onNewGame }: Props) {
               <div className="actions">
                 <button
                   className="button primary"
-                  disabled={!preview?.ok}
+                  disabled={!canMove || !preview?.ok}
                   onClick={() => onMove({ type: 'play', placements })}
                 >
                   {text.play}
@@ -222,7 +245,7 @@ export function Table({ session, isPlayable, onMove, onNewGame }: Props) {
                 )}
                 <button
                   className="button"
-                  disabled={game.bag.length < RACK_SIZE}
+                  disabled={!canMove || view.bagCount < RACK_SIZE}
                   onClick={() => {
                     setPending([])
                     setSelected(null)
@@ -231,7 +254,7 @@ export function Table({ session, isPlayable, onMove, onNewGame }: Props) {
                 >
                   {text.exchange}
                 </button>
-                <button className="button" onClick={() => setAsking('pass')}>
+                <button className="button" disabled={!canMove} onClick={() => setAsking('pass')}>
                   {text.pass}
                 </button>
               </div>
@@ -273,7 +296,11 @@ export function Table({ session, isPlayable, onMove, onNewGame }: Props) {
           <div className="actions">
             <button
               className="button primary"
-              onClick={() => (asking === 'pass' ? onMove({ type: 'pass' }) : onNewGame())}
+              onClick={() => {
+                setAsking(null)
+                if (asking === 'pass') onMove({ type: 'pass' })
+                else onNewGame?.()
+              }}
             >
               {asking === 'pass' ? text.pass : text.confirmRestart}
             </button>

@@ -1,19 +1,39 @@
 import type { MoveError, PlayerIndex } from '../game/game.ts'
 import { BLANK, tileValue } from '../game/tiles.ts'
-import type { LogEntry } from './session.ts'
+import type { LogEntry } from '../game/session.ts'
+import type { ErrorCode } from '../online/protocol.ts'
+
+/** What the players are called: by number on one device, you and your opponent online. */
+export interface Names {
+  player: (player: PlayerIndex) => string
+  turn: (player: PlayerIndex) => string
+  winner: (player: PlayerIndex) => string
+}
+
+const localNames: Names = {
+  player: (player) => `მოთამაშე ${player + 1}`,
+  turn: (player) => `მოთამაშე ${player + 1}-ის სვლაა`,
+  winner: (player) => `მოთამაშე ${player + 1}-მა გაიმარჯვა`,
+}
+
+const onlineNames = (you: PlayerIndex): Names => ({
+  player: (player) => (player === you ? 'თქვენ' : 'მეტოქე'),
+  turn: (player) => (player === you ? 'თქვენი სვლაა' : 'მეტოქის სვლაა'),
+  winner: (player) => (player === you ? 'თქვენ გაიმარჯვეთ' : 'მეტოქემ გაიმარჯვა'),
+})
 
 /** All interface text. Drafted by Claude, not yet checked by a native speaker. */
 export const text = {
   title: 'სიტყვა სიტყვაზე',
+  localNames,
+  onlineNames,
   loading: 'ლექსიკონი იტვირთება…',
   loadFailed: 'ლექსიკონი ვერ ჩაიტვირთა.',
   retry: 'ხელახლა ცდა',
-  player: (player: PlayerIndex) => `მოთამაშე ${player + 1}`,
   score: 'ქულა',
   bag: (count: number) => `ტომარაში დარჩა ${count} ასო`,
   board: 'დაფა',
   rack: 'თქვენი ასოები',
-  turnOf: (player: PlayerIndex) => `მოთამაშე ${player + 1}-ის სვლაა`,
   handOver: 'ასოები დამალულია, სანამ მოთამაშე არ დაიწყებს.',
   reveal: 'აჩვენე ჩემი ასოები',
   play: 'სვლა',
@@ -36,9 +56,21 @@ export const text = {
   history: 'სვლები',
   noMoves: 'სვლები ჯერ არ არის.',
   finished: 'თამაში დასრულდა',
-  winner: (player: PlayerIndex) => `მოთამაშე ${player + 1}-მა გაიმარჯვა`,
   draw: 'ფრე',
   finalNote: 'დარჩენილი ასოების ქულები გამოკლებულია.',
+  home: 'მთავარი',
+  playOnline: 'ითამაშეთ ონლაინ',
+  playLocal: 'ორი მოთამაშე ერთ მოწყობილობაზე',
+  recentGames: 'თქვენი თამაშები',
+  connecting: 'მიმდინარეობს დაკავშირება…',
+  inviteTitle: 'მოიწვიეთ მეტოქე',
+  inviteHelp: 'გაუგზავნეთ ეს ბმული მეგობარს. ვინც პირველი გახსნის, ის იქნება თქვენი მეტოქე.',
+  inviteLink: 'მოსაწვევი ბმული',
+  copy: 'ბმულის კოპირება',
+  copied: 'დაკოპირდა',
+  share: 'გაზიარება',
+  waitingToJoin: 'ველოდებით მეტოქეს…',
+  opponentThinking: 'მეტოქის სვლაა. ამასობაში შეგიძლიათ თქვენი სვლა მოსინჯოთ.',
   premium: { D: '2ს', T: '3ს', d: '2ა', t: '3ა' },
   premiumName: {
     D: 'სიტყვა ორმაგად',
@@ -75,4 +107,19 @@ export function describeMove(entry: LogEntry): string {
   if (entry.type === 'pass') return 'გამოტოვა სვლა'
   if (entry.type === 'exchange') return `გაცვალა ${entry.count} ასო`
   return entry.words.join(', ')
+}
+
+export function describeOnlineError(code: ErrorCode | 'offline'): string {
+  switch (code) {
+    case 'not-found':
+      return 'ასეთი თამაში ვერ მოიძებნა.'
+    case 'game-full':
+      return 'ამ თამაშში უკვე ორი მოთამაშეა.'
+    case 'too-many-games':
+      return 'ძალიან ბევრი ახალი თამაში დაიწყეთ. სცადეთ ერთ საათში.'
+    case 'illegal-move':
+      return 'სერვერმა ეს სვლა არ მიიღო.'
+    default:
+      return 'კავშირი ვერ დამყარდა. სცადეთ თავიდან.'
+  }
 }

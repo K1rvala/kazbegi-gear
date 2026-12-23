@@ -1,16 +1,27 @@
-import { useCallback, useEffect, useState } from 'react'
-import { applyMove, type Move } from '../game/game.ts'
-import { loadSession, newSession, saveSession, type Session } from './session.ts'
-import { Table } from './Table.tsx'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { onlineEnabled } from '../online/client.ts'
+import { LocalGame } from './LocalGame.tsx'
+import { Menu } from './Menu.tsx'
+import { Notice } from './Notice.tsx'
+import { OnlineGame } from './OnlineGame.tsx'
 import { text } from './text.ts'
 
 type Words = ReadonlySet<string> | 'loading' | 'failed'
 
+function useHash() {
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener('hashchange', onChange)
+      return () => window.removeEventListener('hashchange', onChange)
+    },
+    () => location.hash,
+  )
+}
+
 export function App() {
+  const hash = useHash()
   const [words, setWords] = useState<Words>('loading')
   const [attempt, setAttempt] = useState(0)
-  const [session, setSession] = useState<Session>(loadSession)
-  const [gameNumber, setGameNumber] = useState(0)
 
   useEffect(() => {
     const abort = new AbortController()
@@ -25,8 +36,6 @@ export function App() {
     return () => abort.abort()
   }, [attempt])
 
-  useEffect(() => saveSession(session), [session])
-
   const isPlayable = useCallback(
     (word: string) => typeof words !== 'string' && words.has(word),
     [words],
@@ -34,9 +43,8 @@ export function App() {
 
   if (typeof words === 'string') {
     return (
-      <main className="notice" role="status">
-        <h1>{text.title}</h1>
-        <p>{words === 'loading' ? text.loading : text.loadFailed}</p>
+      <Notice>
+        <p role="status">{words === 'loading' ? text.loading : text.loadFailed}</p>
         {words === 'failed' && (
           <button
             className="button primary"
@@ -48,42 +56,11 @@ export function App() {
             {text.retry}
           </button>
         )}
-      </main>
+      </Notice>
     )
   }
 
-  const makeMove = (move: Move) => {
-    const { game, log } = session
-    const result = applyMove(game, game.turn, move, isPlayable)
-    if (!result.ok) return
-    const placements = move.type === 'play' ? move.placements : []
-    setSession({
-      game: result.state,
-      log: [
-        ...log,
-        {
-          player: game.turn,
-          type: move.type,
-          words: result.words.map((w) => w.word),
-          score: result.score,
-          count: move.type === 'exchange' ? move.tiles.length : placements.length,
-          squares: placements.map(({ row, col }) => ({ row, col })),
-        },
-      ],
-    })
-  }
-
-  return (
-    <Table
-      // A new key each turn drops the last player's selection and hides the rack.
-      key={`${gameNumber}-${session.log.length}`}
-      session={session}
-      isPlayable={isPlayable}
-      onMove={makeMove}
-      onNewGame={() => {
-        setSession(newSession())
-        setGameNumber(gameNumber + 1)
-      }}
-    />
-  )
+  if (!onlineEnabled || hash === '#local') return <LocalGame isPlayable={isPlayable} />
+  const id = /^#game=([0-9a-f-]+)$/i.exec(hash)?.[1]
+  return id ? <OnlineGame key={id} id={id} isPlayable={isPlayable} /> : <Menu />
 }

@@ -1,0 +1,60 @@
+import { useEffect, useState } from 'react'
+import { createGame, OnlineError, recentGames } from '../online/client.ts'
+import { Notice } from './Notice.tsx'
+import { describeOnlineError, text } from './text.ts'
+
+// Some browsers lack Georgian; German writes dates the same way in digits.
+const formatDate = new Intl.DateTimeFormat(['ka', 'de'], { dateStyle: 'short', timeStyle: 'short' })
+
+/** Choice between a game online and one on this device. */
+export function Menu() {
+  const [recent, setRecent] = useState<{ id: string; updatedAt: Date }[]>([])
+  const [creating, setCreating] = useState(false)
+  const [error, setError] = useState<OnlineError['code'] | null>(null)
+
+  useEffect(() => {
+    let active = true
+    // The list is a convenience; without a connection it just stays empty.
+    recentGames().then((games) => active && setRecent(games), () => {})
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const create = async () => {
+    setCreating(true)
+    setError(null)
+    try {
+      location.hash = `game=${(await createGame()).id}`
+    } catch (e) {
+      setError(e instanceof OnlineError ? e.code : 'offline')
+      setCreating(false)
+    }
+  }
+
+  return (
+    <Notice>
+      <div className="choices">
+        <button className="button primary" disabled={creating} onClick={() => void create()}>
+          {creating ? text.connecting : text.playOnline}
+        </button>
+        <a className="button" href="#local">
+          {text.playLocal}
+        </a>
+      </div>
+      {error && <p role="alert">{describeOnlineError(error)}</p>}
+      {recent.length > 0 && (
+        <nav aria-label={text.recentGames}>
+          <h2>{text.recentGames}</h2>
+          <ul>
+            {recent.map(({ id, updatedAt }) => (
+              <li key={id}>
+                <a href={`#game=${id}`}>{formatDate.format(updatedAt)}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+    </Notice>
+  )
+}
