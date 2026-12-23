@@ -1,0 +1,24 @@
+{
+  "name": "word-game",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "check-word": "node scripts/check-word.ts",
+    "evaluate": "node scripts/evaluate.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dictionary-ka": "^2.0.0",
+    "hunspell-wasm": "^0.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
