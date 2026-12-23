@@ -10,7 +10,7 @@ a fluent Georgian speaker should check the words and texts.
 
 | Part | State |
 | --- | --- |
-| Word list | Built: 24,980 words. Not checked by a native speaker |
+| Word list | Built: 24,038 words, compared with outside sources. Not checked by a native speaker |
 | Rules | Done |
 | Two players on one device | Done and public: [play it](https://claude.ai/artifact/VPpLdo2qF9b8CYCLFq59rE) |
 | Online play, turn timer, resigning | Built and tested, **not live** |
