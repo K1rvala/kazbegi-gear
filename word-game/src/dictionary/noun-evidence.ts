@@ -48,7 +48,7 @@ const FINITE_VERB = new RegExp(`^${PREVERB}?(?:[იეუჰ]|მ[იეა]|გ
 /** Parses the text of a Hunspell .dic file into word -> two-letter flags. */
 export function parseEntries(dic: string): Entries {
   const entries = new Map<string, Set<string>>()
-  for (const line of dic.split('\n')) {
+  for (const line of dic.split(/\r?\n/)) {
     const match = /^([ა-ჰ]+)(?:\/(\S*))?\s*$/.exec(line)
     if (!match) continue
     const flags = entries.get(match[1]!) ?? new Set<string>()

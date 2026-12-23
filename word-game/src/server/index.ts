@@ -20,7 +20,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const words = new Set(wordList.trim().split('\n'))
+const words = new Set(wordList.trim().split(/\r?\n/))
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,

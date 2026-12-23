@@ -30,7 +30,7 @@ export function App() {
     fetch(`${import.meta.env.BASE_URL}words.txt`, { signal: abort.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error(String(response.status))
-        setWords(new Set((await response.text()).trim().split('\n')))
+        setWords(new Set((await response.text()).trim().split(/\r?\n/)))
       })
       .catch(() => {
         if (!abort.signal.aborted) setWords('failed')

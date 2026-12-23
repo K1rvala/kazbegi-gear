@@ -1,0 +1,2 @@
+# The same files on every computer: Windows would otherwise add a character to each line.
+* text=auto eol=lf

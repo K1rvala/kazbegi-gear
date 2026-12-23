@@ -23,7 +23,7 @@ const NAME_ENDING =
 
 export function parseWords(text: string): string[] {
   return text
-    .split('\n')
+    .split(/\r?\n/)
     .filter((line) => !line.startsWith('#'))
     .flatMap((line) => line.split(/\s+/))
     .filter(Boolean)

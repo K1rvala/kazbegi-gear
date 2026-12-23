@@ -27,5 +27,5 @@ export function loadSources(): Sources {
 
 /** The generated list of playable words. */
 export function loadWordList(): Set<string> {
-  return new Set(readFileSync(WORD_LIST_PATH, 'utf8').trim().split('\n'))
+  return new Set(readFileSync(WORD_LIST_PATH, 'utf8').trim().split(/\r?\n/))
 }
