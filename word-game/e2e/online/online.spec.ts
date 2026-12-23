@@ -22,7 +22,7 @@ async function lay(page: Page, word: string, row: number, col: number) {
 }
 
 /** Gives a waiting game known racks, before the second player joins. */
-async function setGame(id: string, change: Partial<GameState> = {}) {
+async function setGame(id: string, change: Partial<GameState> = {}, secondsLeft?: number) {
   const game: GameState = {
     ...newGame(seeded(1)),
     players: [
@@ -33,20 +33,26 @@ async function setGame(id: string, change: Partial<GameState> = {}) {
   }
   const { error } = await admin
     .from('game_sessions')
-    .update({ session: { game, log: [] } })
+    .update({
+      session: {
+        game,
+        log: [],
+        ...(secondsLeft && { clock: { turnSeconds: 180, deadline: Date.now() + secondsLeft * 1000 } }),
+      },
+    })
     .eq('game_id', id)
   expect(error).toBeNull()
 }
 
 /** Two players, each in a browser of their own, in one game. */
-async function twoPlayers(browser: Browser, change?: Partial<GameState>) {
+async function twoPlayers(browser: Browser, change?: Partial<GameState>, secondsLeft?: number) {
   const [ana, beka] = await Promise.all(
     [0, 1].map(async () => (await browser.newContext()).newPage()),
   ) as [Page, Page]
   await ana.goto('/')
   await button(ana, 'ითამაშეთ ონლაინ').click()
   await expect(ana.getByRole('heading', { name: 'მოიწვიეთ მეტოქე' })).toBeVisible()
-  await setGame(idOf(ana), change)
+  await setGame(idOf(ana), change, secondsLeft)
   await beka.goto(await ana.getByLabel('მოსაწვევი ბმული').inputValue())
   // Ana's page moves on by itself.
   await expect(rack(ana)).toBeVisible()
@@ -84,6 +90,51 @@ test('tells each player who won', async ({ browser }) => {
   await button(ana, 'სვლა').click()
   await expect(ana.getByRole('heading', { name: 'თქვენ გაიმარჯვეთ' })).toBeVisible()
   await expect(beka.getByRole('heading', { name: 'მეტოქემ გაიმარჯვა' })).toBeVisible()
+})
+
+test('the clock counts down and running out of time loses', async ({ browser }) => {
+  const { ana, beka } = await twoPlayers(browser, {}, 10)
+  for (const page of [ana, beka]) await expect(page.getByRole('timer')).toHaveText(/^0:0[1-9]$/)
+  await expect(ana.getByRole('heading', { name: 'მეტოქემ გაიმარჯვა' })).toBeVisible({ timeout: 15_000 })
+  await expect(ana.locator('.cover')).toContainText('დრო ამოგეწურათ')
+  await expect(beka.getByRole('heading', { name: 'თქვენ გაიმარჯვეთ' })).toBeVisible()
+  await expect(beka.locator('.cover')).toContainText('მეტოქეს დრო ამოეწურა')
+})
+
+test('the chosen time starts after both first turns', async ({ browser }) => {
+  const [ana, beka] = (await Promise.all(
+    [0, 1].map(async () => (await browser.newContext()).newPage()),
+  )) as [Page, Page]
+  await ana.goto('/')
+  await ana.getByText('3 წუთი').click()
+  await button(ana, 'ითამაშეთ ონლაინ').click()
+  await expect(ana.getByText('დრო ერთ სვლაზე: 3 წუთი.')).toBeVisible()
+  await beka.goto(ana.url())
+  const pass = async (page: Page) => {
+    await button(page, 'გამოტოვება').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'გამოტოვება' }).click()
+  }
+  await expect(ana.getByRole('timer')).toHaveText('3:00')
+  await pass(ana)
+  await expect(button(beka, 'გამოტოვება')).toBeEnabled()
+  await expect(beka.getByRole('timer')).toHaveText('3:00')
+  await pass(beka)
+  await expect(ana.getByRole('timer')).toHaveText(/^2:5\d$/)
+})
+
+test('a player can resign while the opponent plays', async ({ browser }) => {
+  const { ana, beka } = await twoPlayers(browser)
+  await button(beka, 'დანებება').click()
+  const dialog = beka.getByRole('dialog', { name: 'ნამდვილად ნებდებით?' })
+  await expect(dialog).toBeVisible()
+  await lay(ana, 'კაცი', 7, 7)
+  await button(ana, 'სვლა').click()
+  await expect(beka.getByTestId('score-0')).toHaveText('18')
+  // The opponent's move must not close the question.
+  await dialog.getByRole('button', { name: 'დანებება' }).click()
+  await expect(ana.getByRole('heading', { name: 'თქვენ გაიმარჯვეთ' })).toBeVisible()
+  await expect(ana.locator('.cover')).toContainText('მეტოქე დანებდა')
+  await expect(beka.locator('.cover')).toContainText('თქვენ დანებდით')
 })
 
 test('a third player is told the game is full', async ({ browser, page }) => {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createGame, OnlineError, recentGames } from '../online/client.ts'
+import { TURN_LIMITS, type TurnLimit } from '../online/protocol.ts'
 import { Notice } from './Notice.tsx'
 import { describeOnlineError, text } from './text.ts'
 
@@ -9,6 +10,7 @@ const formatDate = new Intl.DateTimeFormat(['ka', 'de'], { dateStyle: 'short', t
 /** Choice between a game online and one on this device. */
 export function Menu() {
   const [recent, setRecent] = useState<{ id: string; updatedAt: Date }[]>([])
+  const [turnSeconds, setTurnSeconds] = useState<TurnLimit>(86_400)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<OnlineError['code'] | null>(null)
 
@@ -25,7 +27,7 @@ export function Menu() {
     setCreating(true)
     setError(null)
     try {
-      location.hash = `game=${(await createGame()).id}`
+      location.hash = `game=${(await createGame(turnSeconds)).id}`
     } catch (e) {
       setError(e instanceof OnlineError ? e.code : 'offline')
       setCreating(false)
@@ -38,6 +40,20 @@ export function Menu() {
         <button className="button primary" disabled={creating} onClick={() => void create()}>
           {creating ? text.connecting : text.playOnline}
         </button>
+        <fieldset className="limits">
+          <legend>{text.turnLimit}</legend>
+          {TURN_LIMITS.map((limit) => (
+            <label key={limit}>
+              <input
+                type="radio"
+                name="turn-limit"
+                checked={turnSeconds === limit}
+                onChange={() => setTurnSeconds(limit)}
+              />
+              {text.turnLimitOf(limit)}
+            </label>
+          ))}
+        </fieldset>
         <a className="button" href="#local">
           {text.playLocal}
         </a>

@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Session } from '../game/session.ts'
-import type { Store, StoredGame } from './handler.ts'
+import type { Store, StoredGame, TimedSession } from './handler.ts'
 
 /** Keeps games in Postgres. Needs a client with the service role. */
 export const supabaseStore = (db: SupabaseClient): Store => ({
@@ -25,7 +24,7 @@ export const supabaseStore = (db: SupabaseClient): Store => ({
       version: number
       player_one: string
       player_two: string | null
-      game_sessions: { session: Session }
+      game_sessions: { session: TimedSession }
     }
     return {
       id: row.id,

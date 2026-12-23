@@ -7,6 +7,7 @@ import { lay, seeded } from './game/helpers.ts'
 const ID = '00000000-0000-4000-8000-000000000001'
 const games = new Map<string, StoredGame>()
 let beforeSave = () => {}
+let time = 0
 
 const store: Store = {
   async create(player, session) {
@@ -22,7 +23,7 @@ const store: Store = {
     return true
   },
 }
-const context: Context = { store, isPlayable: (word) => word === 'კაცი', random: seeded(1) }
+const context: Context = { store, isPlayable: (word) => word === 'კაცი', random: seeded(1), now: () => time }
 const ask = (player: string, input: unknown) => handle(input, player, context)
 const game = async (player: string, input: unknown) => {
   const { status, body } = await ask(player, input)
@@ -37,6 +38,7 @@ const move = (version: number, m: unknown) => ({ action: 'move', id: ID, version
 const PASS = { type: 'pass' }
 
 beforeEach(async () => {
+  time = 1_000_000
   beforeSave = () => {}
   games.clear()
   await game('ana', { action: 'create' })
@@ -128,6 +130,112 @@ describe('moves', () => {
   })
 })
 
+describe('resigning', () => {
+  const RESIGN = { type: 'resign' }
+
+  it('loses the game, even in the opponent’s turn', async () => {
+    const { view } = await game('beka', move(1, RESIGN))
+    expect(view).toMatchObject({ status: 'finished', winner: 0, scores: [0, 0] })
+    expect(view.log.at(-1)).toMatchObject({ player: 1, type: 'resign' })
+  })
+
+  it('counts although the opponent has just moved', async () => {
+    await game('ana', move(1, PASS))
+    expect((await game('ana', move(1, RESIGN))).view).toMatchObject({ status: 'finished', winner: 1 })
+  })
+
+  it('does nothing once the game is over', async () => {
+    await game('beka', move(1, RESIGN))
+    expect(await refusal('ana', move(1, RESIGN))).toEqual([409, 'stale'])
+    expect(await refusal('ana', move(2, RESIGN))).toEqual([422, 'illegal-move'])
+    expect(games.get(ID)!.session.game.winner).toBe(0)
+  })
+})
+
+describe('time limit', () => {
+  const LIMIT = 180_000
+  /** A game past the untimed turns, with ana to move and her clock just started. */
+  const timed = async () => {
+    await game('ana', { action: 'create', turnSeconds: 180 })
+    await game('beka', { action: 'join', id: ID })
+    await game('ana', move(1, PASS))
+    return game('beka', move(2, PASS))
+  }
+  const look = (player: string) => game(player, { action: 'get', id: ID })
+
+  it('starts after each player’s first turn', async () => {
+    await game('ana', { action: 'create', turnSeconds: 180 })
+    const idle = { clock: { turnSeconds: 180, remainingMs: null } }
+    expect(await game('beka', { action: 'join', id: ID })).toMatchObject(idle)
+    time += 10 * LIMIT
+    expect(await game('ana', move(1, PASS))).toMatchObject(idle)
+    time += 10 * LIMIT
+    expect(await game('beka', move(2, PASS))).toMatchObject({ clock: { remainingMs: LIMIT } })
+  })
+
+  it('tells both players the time left, and starts again each turn', async () => {
+    await timed()
+    time += 60_000
+    expect((await look('ana')).clock?.remainingMs).toBe(LIMIT - 60_000)
+    expect((await look('beka')).clock?.remainingMs).toBe(LIMIT - 60_000)
+    expect((await game('ana', move(3, PASS))).clock?.remainingMs).toBe(LIMIT)
+  })
+
+  it.each(['ana', 'beka'])('ends the game when %s looks after the time is up', async (player) => {
+    await timed()
+    time += LIMIT + 2001
+    const { version, clock, view } = await look(player)
+    expect(view).toMatchObject({ status: 'finished', winner: 1 })
+    expect(view.log.at(-1)).toMatchObject({ player: 0, type: 'timeout' })
+    expect(clock?.remainingMs).toBeNull()
+    expect(version).toBe(4)
+    expect((await look(player)).version).toBe(4)
+  })
+
+  it('allows a move that arrives a moment late', async () => {
+    await timed()
+    time += LIMIT + 2000
+    expect((await look('beka')).clock?.remainingMs).toBe(0)
+    expect((await game('ana', move(3, PASS))).view.status).toBe('playing')
+  })
+
+  it.each([PASS, { type: 'resign' }])('refuses to $type after that', async (m) => {
+    await timed()
+    time += LIMIT + 2001
+    expect(await refusal('ana', move(3, m))).toEqual([409, 'stale'])
+    expect(games.get(ID)!.session.log.at(-1)!.type).toBe('timeout')
+  })
+
+  it('keeps a move saved just before the timeout', async () => {
+    await timed()
+    time += LIMIT + 2001
+    beforeSave = () => {
+      beforeSave = () => {}
+      const stored = games.get(ID)!
+      games.set(ID, { ...stored, version: 4, session: { ...stored.session, clock: { turnSeconds: 180, deadline: time + LIMIT } } })
+    }
+    expect(await look('beka')).toMatchObject({ version: 4, view: { status: 'playing' } })
+  })
+
+  it('stops the clock when the game ends', async () => {
+    await timed()
+    expect((await game('ana', move(3, { type: 'resign' }))).clock?.remainingMs).toBeNull()
+    time += 10 * LIMIT
+    expect((await look('ana')).view.log.at(-1)!.type).toBe('resign')
+  })
+
+  it('never runs in a game without a limit', async () => {
+    await game('ana', move(1, PASS))
+    expect((await game('beka', move(2, PASS))).clock).toBeNull()
+    time += 1000 * 86_400_000
+    expect((await look('ana')).view.status).toBe('playing')
+  })
+
+  it.each([0, 5, -180, '180', {}])('refuses a limit of %j', async (turnSeconds) => {
+    expect(await refusal('ana', { action: 'create', turnSeconds })).toEqual([400, 'bad-request'])
+  })
+})
+
 describe('malformed requests', () => {
   const tile = { row: 7, col: 7, letter: 'კ', blank: false }
   it.each([
@@ -137,6 +245,7 @@ describe('malformed requests', () => {
     ['a bad id', { action: 'get', id: "1' or '1'='1" }],
     ['no version', { action: 'move', id: ID, move: PASS }],
     ['an unknown move', move(1, { type: 'win' })],
+    ['a claim that time is up', move(1, { type: 'timeout' })],
     ['too many tiles', move(1, { type: 'play', placements: Array(8).fill(tile) })],
     ['a text row', move(1, { type: 'play', placements: [{ ...tile, row: '7' }] })],
     ['a missing blank flag', move(1, { type: 'play', placements: [{ ...tile, blank: undefined }] })],

@@ -3,13 +3,18 @@ import { Notice } from './Notice.tsx'
 import { text } from './text.ts'
 
 /** Shown to the first player until someone opens the link, which is this page's address. */
-export function Invite() {
+export function Invite({ turnSeconds }: { turnSeconds: number | null }) {
   const [copied, setCopied] = useState(false)
   const link = location.href
   return (
     <Notice>
       <h2>{text.inviteTitle}</h2>
       <p>{text.inviteHelp}</p>
+      {turnSeconds !== null && (
+        <p>
+          {text.turnLimit}: {text.turnLimitOf(turnSeconds)}. {text.clockStarts}
+        </p>
+      )}
       <input
         className="link-box"
         readOnly

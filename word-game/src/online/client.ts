@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ErrorCode, GameRequest, OnlineGame } from './protocol.ts'
+import type { ErrorCode, GameRequest, OnlineGame, TurnLimit } from './protocol.ts'
 
 const URL = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -59,7 +59,7 @@ async function request(body: GameRequest): Promise<OnlineGame> {
   }
 }
 
-export const createGame = () => request({ action: 'create' })
+export const createGame = (turnSeconds: TurnLimit) => request({ action: 'create', turnSeconds })
 export const fetchGame = (id: string) => request({ action: 'get', id })
 export const sendMove = (game: OnlineGame, move: Extract<GameRequest, { action: 'move' }>['move']) =>
   request({ action: 'move', id: game.id, version: game.version, move })

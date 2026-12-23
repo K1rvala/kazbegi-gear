@@ -1,10 +1,10 @@
-import { applyMove, newGame, type GameState, type Move, type MoveError, type PlayerIndex } from './game.ts'
+import { applyMove, forfeit, newGame, type GameState, type Move, type MoveError, type PlayerIndex } from './game.ts'
 import type { Board } from './board.ts'
 import type { Random, Tile } from './tiles.ts'
 
 export interface LogEntry {
   player: PlayerIndex
-  type: Move['type']
+  type: Move['type'] | 'timeout'
   words: string[]
   score: number
   /** Tiles played or exchanged. */
@@ -56,6 +56,12 @@ export function playTurn(
   }
   return { ok: true, session: { game: result.state, log: [...log, entry] } }
 }
+
+/** Ends the game because the player whose turn it is ran out of time. */
+export const timeOut = ({ game, log }: Session): Session => ({
+  game: forfeit(game, game.turn),
+  log: [...log, { player: game.turn, type: 'timeout', words: [], score: 0, count: 0, squares: [] }],
+})
 
 // Lists each field on purpose: a new secret in GameState must not leak by default.
 export const viewFor = ({ game, log }: Session, player: PlayerIndex): SessionView => ({

@@ -242,6 +242,7 @@ h1 {
 
 .score {
   display: flex;
+  position: relative;
   flex-direction: column;
   padding: 0.5rem 1rem 0.75rem;
   border: 2px solid var(--ink);
@@ -257,6 +258,21 @@ h1 {
   font-weight: 800;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
+}
+
+.clock {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.score .clock {
+  position: absolute;
+  top: 0.5rem;
+  right: 1rem;
+}
+
+.clock.urgent {
+  color: #f0b03a;
 }
 
 .score.current {
@@ -446,6 +462,14 @@ dialog h2 {
   font-size: 1.25rem;
 }
 
+dialog p {
+  margin-bottom: 1.25rem;
+}
+
+dialog p:first-of-type {
+  margin-top: -0.75rem;
+}
+
 .letters {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -494,6 +518,51 @@ dialog h2 {
   gap: 0.75rem;
   width: 100%;
   margin-top: 1rem;
+}
+
+.limits {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.limits legend {
+  margin: 0 auto 0.5rem;
+  font-size: 0.875rem;
+}
+
+.limits label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.limits label:has(:checked) {
+  background: var(--cloth);
+  color: var(--bone);
+}
+
+.limits label:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Covers the label, so that it can still be clicked and focused. */
+.limits input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .link-box {
@@ -571,11 +640,33 @@ dialog h2 {
     font-size: 1.125rem;
   }
 
+  .panel h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Three links leave no room for the name. */
+  .panel header:has(nav > :nth-child(3)) {
+    justify-content: end;
+  }
+
+  .panel header:has(nav > :nth-child(3)) h1 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
   .score {
     flex-direction: row;
     align-items: baseline;
     justify-content: space-between;
     padding: 0.25rem 0.75rem;
+  }
+
+  .score .clock {
+    position: static;
+    margin-left: auto;
+    padding-right: 0.75rem;
   }
 
   .score strong {
@@ -589,8 +680,16 @@ dialog h2 {
   }
 
   .history li {
+    grid-template-columns: minmax(0, 1fr) auto;
     padding: 0 0 0.4rem;
     border: 0;
+  }
+
+  .history p,
+  .history li > :first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .hand {

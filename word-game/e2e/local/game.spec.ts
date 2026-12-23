@@ -139,7 +139,7 @@ test('exchanges chosen tiles', async ({ page }) => {
   await rack(page).getByRole('button').nth(0).click()
   await rack(page).getByRole('button').nth(1).click()
   await button(page, 'გაცვალე 2').click()
-  await expect(page.getByText('გაცვალა 2 ასო')).toBeVisible()
+  await expect(page.getByText('2 ასოს გაცვლა')).toBeVisible()
   await expect(page.getByText('მოთამაშე 2-ის სვლაა')).toBeVisible()
 })
 
@@ -183,6 +183,22 @@ test('shows the winner and starts again', async ({ page }) => {
   await page.locator('.cover').getByRole('button', { name: 'ახალი თამაში' }).click()
   await expect(page.getByText('ტომარაში დარჩა 86 ასო')).toBeVisible()
   await expect(page.getByTestId('score-0')).toHaveText('0')
+})
+
+test('resigning asks first and names who resigns', async ({ page }) => {
+  await open(page)
+  await reveal(page)
+  await lay(page, 'კაცი', 7, 7)
+  await button(page, 'სვლა').click()
+  await button(page, 'დანებება').click()
+  const dialog = page.getByRole('dialog', { name: 'მოთამაშე 2 ნებდება?' })
+  await dialog.getByRole('button', { name: 'გაუქმება' }).click()
+  await expect(page.getByText('მოთამაშე 2-ის სვლაა')).toBeVisible()
+  await button(page, 'დანებება').click()
+  await dialog.getByRole('button', { name: 'დანებება' }).click()
+  await expect(page.getByRole('heading', { name: 'მოთამაშე 1-მა გაიმარჯვა' })).toBeVisible()
+  await expect(page.locator('.cover')).toContainText('მოთამაშე 2 დანებდა')
+  await expect(button(page, 'დანებება')).toHaveCount(0)
 })
 
 test('starting over in mid-game needs confirming', async ({ page }) => {

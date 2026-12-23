@@ -5,8 +5,9 @@ import { evaluatePlay, RACK_SIZE } from '../game/play.ts'
 import type { SessionView } from '../game/session.ts'
 import { BLANK, shuffle } from '../game/tiles.ts'
 import { BoardView } from './BoardView.tsx'
+import { Confirm } from './Confirm.tsx'
 import { Dialog } from './Dialog.tsx'
-import { ScorePanel } from './ScorePanel.tsx'
+import { ScorePanel, type ClockState } from './ScorePanel.tsx'
 import { describeError, text, type Names } from './text.ts'
 import { TileFace } from './TileFace.tsx'
 
@@ -28,14 +29,19 @@ interface Props {
   busy?: boolean
   /** Something to tell the player, such as a lost connection. */
   problem?: string | null
+  clock?: ClockState | null
   isPlayable: (word: string) => boolean
   onMove: (move: Move) => void
+  /** Must ask first: this can be pressed by accident. */
+  onResign: () => void
   onNewGame?: () => void
 }
 
 /** One turn: the player's choices are held here until they become a move. */
-export function Table({ view, names, shared, busy, problem, isPlayable, onMove, onNewGame }: Props) {
+export function Table(props: Props) {
+  const { view, names, shared, busy, problem, clock, isPlayable, onMove, onResign, onNewGame } = props
   const { rack, board, log } = view
+  const last = log.at(-1)
   const finished = view.status === 'finished'
   /** Online, tiles can be tried out while waiting, but not played. */
   const canMove = view.turn === view.player && !busy
@@ -127,7 +133,7 @@ export function Table({ view, names, shared, busy, problem, isPlayable, onMove, 
       <BoardView
         board={board}
         pending={pending}
-        lastSquares={log.at(-1)?.squares ?? []}
+        lastSquares={last?.squares ?? []}
         invalid={preview?.ok === false}
         draggedIndex={drag?.index ?? null}
         canPlace={selected !== null || drag !== null}
@@ -138,6 +144,8 @@ export function Table({ view, names, shared, busy, problem, isPlayable, onMove, 
       <ScorePanel
         view={view}
         names={names}
+        clock={clock}
+        onResign={onResign}
         onNewGame={onNewGame && (() => (finished ? onNewGame() : setAsking('new-game')))}
       />
 
@@ -146,7 +154,11 @@ export function Table({ view, names, shared, busy, problem, isPlayable, onMove, 
           <div className="cover">
             <h2>{view.winner === null ? text.draw : names.winner(view.winner)}</h2>
             <p>
-              {text.finished}. {text.finalNote}
+              {last?.type === 'resign'
+                ? names.resigned(last.player)
+                : last?.type === 'timeout'
+                  ? names.timedOut(last.player)
+                  : text.finalNote}
             </p>
             {onNewGame ? (
               <button className="button primary" onClick={onNewGame}>
@@ -289,26 +301,12 @@ export function Table({ view, names, shared, busy, problem, isPlayable, onMove, 
       )}
 
       {asking && (
-        <Dialog
+        <Confirm
           title={asking === 'pass' ? text.confirmPass : text.confirmNewGame}
+          action={asking === 'pass' ? text.pass : text.confirmRestart}
+          onConfirm={() => (asking === 'pass' ? onMove({ type: 'pass' }) : onNewGame?.())}
           onClose={() => setAsking(null)}
-        >
-          <div className="actions">
-            <button
-              className="button primary"
-              onClick={() => {
-                setAsking(null)
-                if (asking === 'pass') onMove({ type: 'pass' })
-                else onNewGame?.()
-              }}
-            >
-              {asking === 'pass' ? text.pass : text.confirmRestart}
-            </button>
-            <button className="button" onClick={() => setAsking(null)}>
-              {text.cancel}
-            </button>
-          </div>
-        </Dialog>
+        />
       )}
     </main>
   )

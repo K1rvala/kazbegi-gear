@@ -107,6 +107,18 @@ describe('turn order', () => {
   })
 })
 
+describe('resigning', () => {
+  it.each([0, 1] as const)('makes player %i lose, in either turn, and keeps the scores', (player) => {
+    const ahead = withRacks('კაცი', 'დაა')
+    const state = move({ ...ahead, bag: [...'აბგდევზ'] }, 0, { type: 'play', placements: lay('კაც', 7, 7) }).state
+    for (const before of [ahead, state]) {
+      const end = move(before, player, { type: 'resign' }).state
+      expect(end).toEqual({ ...before, status: 'finished', winner: player === 0 ? 1 : 0 })
+      expect(errorOf(end, player, { type: 'resign' })).toBe('game-over')
+    }
+  })
+})
+
 describe('exchanging tiles', () => {
   it('swaps the tiles, scores nothing and passes the turn', () => {
     const tiles = start.players[0].rack.slice(0, 3)

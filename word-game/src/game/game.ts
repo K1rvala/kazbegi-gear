@@ -31,6 +31,8 @@ export type Move =
   | { type: 'play'; placements: readonly Placement[] }
   | { type: 'exchange'; tiles: readonly Tile[] }
   | { type: 'pass' }
+  /** The only move a player may also make in the opponent's turn. */
+  | { type: 'resign' }
 
 export type MoveError =
   | PlayError
@@ -69,6 +71,7 @@ export function applyMove(
   random: Random = Math.random,
 ): MoveResult {
   if (state.status === 'finished') return { ok: false, error: { code: 'game-over' } }
+  if (move.type === 'resign') return { ok: true, state: forfeit(state, player), words: [], score: 0 }
   if (player !== state.turn) return { ok: false, error: { code: 'not-your-turn' } }
   const { rack } = state.players[player]
 
@@ -94,6 +97,13 @@ export function applyMove(
   if (!play.ok) return play
   return finishTurn(state, { ...refill(kept, state.bag), board: play.board, play })
 }
+
+/** Ends the game as a loss for `player`, whatever the scores, which stay as they are. */
+export const forfeit = (state: GameState, player: PlayerIndex): GameState => ({
+  ...state,
+  status: 'finished',
+  winner: player === 0 ? 1 : 0,
+})
 
 interface Turn {
   rack: readonly Tile[]

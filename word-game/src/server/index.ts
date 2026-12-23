@@ -26,6 +26,7 @@ const context = {
   isPlayable: (word: string) => words.has(word),
   // Tiles must not be guessable, so Math.random is not good enough here.
   random: () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32,
+  now: Date.now,
 }
 
 async function respond(request: Request): Promise<Reply> {

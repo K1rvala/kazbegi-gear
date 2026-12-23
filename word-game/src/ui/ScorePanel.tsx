@@ -1,20 +1,35 @@
 import type { SessionView } from '../game/session.ts'
 import { onlineEnabled } from '../online/client.ts'
+import { Clock } from './Clock.tsx'
 import { describeMove, text, type Names } from './text.ts'
+
+export interface ClockState {
+  turnSeconds: number
+  /** When the turn ends, as in Date.now, or null while the clock is not running. */
+  endsAt: number | null
+}
 
 interface Props {
   view: SessionView
   names: Names
+  clock?: ClockState | null | undefined
+  onResign: () => void
   onNewGame?: (() => void) | undefined
 }
 
-export function ScorePanel({ view, names, onNewGame }: Props) {
+export function ScorePanel({ view, names, clock, onResign, onNewGame }: Props) {
   const { log } = view
+  const playing = view.status === 'playing'
   return (
     <section className="panel" aria-label={text.score}>
       <header>
         <h1>{text.title}</h1>
         <nav>
+          {playing && (
+            <button className="link" onClick={onResign}>
+              {text.resign}
+            </button>
+          )}
           {onNewGame && (
             <button className="link" onClick={onNewGame}>
               {text.newGame}
@@ -32,9 +47,10 @@ export function ScorePanel({ view, names, onNewGame }: Props) {
         {([0, 1] as const).map((player) => (
           <div
             key={player}
-            className={view.status === 'playing' && view.turn === player ? 'score current' : 'score'}
+            className={playing && view.turn === player ? 'score current' : 'score'}
           >
             <span>{names.player(player)}</span>
+            {clock && playing && view.turn === player && <Clock {...clock} />}
             <strong data-testid={`score-${player}`}>{view.scores[player]}</strong>
           </div>
         ))}
@@ -43,7 +59,7 @@ export function ScorePanel({ view, names, onNewGame }: Props) {
 
       <div className="history" tabIndex={0} role="region" aria-label={text.history}>
         {log.length === 0 ? (
-          <p>{text.noMoves}</p>
+          <p>{clock ? text.clockStarts : text.noMoves}</p>
         ) : (
           <ol reversed>
             {log.toReversed().map((entry, i) => (

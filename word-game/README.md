@@ -49,6 +49,9 @@ so that the browser and the server agree.
   sent only what `viewFor` in `src/game/session.ts` lists.
 - `games` has a version number that goes up with each move. Realtime tells both players about it,
   and they then ask the function for their view. They also look every 20 seconds, in case that fails.
+- Whoever creates a game picks the time for one turn. Running out of it loses the game. The clock
+  starts with the third turn, as the players may not know yet that the game has begun. The server
+  checks it whenever someone asks for the game, so no scheduled job is needed.
 - A player is an anonymous account kept in the browser. Clearing the browser's data, or changing
   device, loses the seat.
 - The invitation link gives the free seat to whoever opens it first.

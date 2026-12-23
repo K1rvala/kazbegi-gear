@@ -8,18 +8,27 @@ export interface Names {
   player: (player: PlayerIndex) => string
   turn: (player: PlayerIndex) => string
   winner: (player: PlayerIndex) => string
+  resigned: (player: PlayerIndex) => string
+  timedOut: (player: PlayerIndex) => string
+  confirmResign: (player: PlayerIndex) => string
 }
 
 const localNames: Names = {
   player: (player) => `მოთამაშე ${player + 1}`,
   turn: (player) => `მოთამაშე ${player + 1}-ის სვლაა`,
   winner: (player) => `მოთამაშე ${player + 1}-მა გაიმარჯვა`,
+  resigned: (player) => `მოთამაშე ${player + 1} დანებდა`,
+  timedOut: (player) => `მოთამაშე ${player + 1}-ს დრო ამოეწურა`,
+  confirmResign: (player) => `მოთამაშე ${player + 1} ნებდება?`,
 }
 
 const onlineNames = (you: PlayerIndex): Names => ({
   player: (player) => (player === you ? 'თქვენ' : 'მეტოქე'),
   turn: (player) => (player === you ? 'თქვენი სვლაა' : 'მეტოქის სვლაა'),
   winner: (player) => (player === you ? 'თქვენ გაიმარჯვეთ' : 'მეტოქემ გაიმარჯვა'),
+  resigned: (player) => (player === you ? 'თქვენ დანებდით' : 'მეტოქე დანებდა'),
+  timedOut: (player) => (player === you ? 'დრო ამოგეწურათ' : 'მეტოქეს დრო ამოეწურა'),
+  confirmResign: () => 'ნამდვილად ნებდებით?',
 })
 
 /** All interface text. Drafted by Claude, not yet checked by a native speaker. */
@@ -41,6 +50,8 @@ export const text = {
   shuffle: 'არევა',
   exchange: 'გაცვლა',
   pass: 'გამოტოვება',
+  resign: 'დანებება',
+  resignNote: 'თამაში დასრულდება და მეტოქე გაიმარჯვებს.',
   newGame: 'ახალი თამაში',
   cancel: 'გაუქმება',
   confirmPass: 'ნამდვილად გამოტოვებთ სვლას?',
@@ -61,6 +72,11 @@ export const text = {
   home: 'მთავარი',
   playOnline: 'ითამაშეთ ონლაინ',
   playLocal: 'ორი მოთამაშე ერთ მოწყობილობაზე',
+  turnLimit: 'დრო ერთ სვლაზე',
+  turnLimitOf: (seconds: number | null) =>
+    seconds === null ? 'უვადოდ' : seconds >= 86_400 ? '1 დღე' : `${seconds / 60} წუთი`,
+  timeLeft: 'დარჩენილი დრო',
+  clockStarts: 'დრო მე-3 სვლიდან აითვლება.',
   recentGames: 'თქვენი თამაშები',
   connecting: 'მიმდინარეობს დაკავშირება…',
   inviteTitle: 'მოიწვიეთ მეტოქე',
@@ -104,9 +120,18 @@ export function describeError(error: MoveError): string {
 }
 
 export function describeMove(entry: LogEntry): string {
-  if (entry.type === 'pass') return 'გამოტოვა სვლა'
-  if (entry.type === 'exchange') return `გაცვალა ${entry.count} ასო`
-  return entry.words.join(', ')
+  switch (entry.type) {
+    case 'play':
+      return entry.words.join(', ')
+    case 'exchange':
+      return `${entry.count} ასოს გაცვლა`
+    case 'pass':
+      return 'პასი'
+    case 'resign':
+      return 'დანებება'
+    case 'timeout':
+      return 'დროის ამოწურვა'
+  }
 }
 
 export function describeOnlineError(code: ErrorCode | 'offline'): string {
