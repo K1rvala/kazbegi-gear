@@ -1,4 +1,5 @@
 import { applyMove, forfeit, newGame, type GameState, type Move, type MoveError, type PlayerIndex } from './game.ts'
+import type { CanFormWord } from './deal.ts'
 import type { Board } from './board.ts'
 import type { Random, Tile } from './tiles.ts'
 
@@ -31,7 +32,10 @@ export interface SessionView {
   log: readonly LogEntry[]
 }
 
-export const newSession = (random?: Random): Session => ({ game: newGame(random), log: [] })
+export const newSession = (canFormWord: CanFormWord, random?: Random): Session => ({
+  game: newGame(random, canFormWord),
+  log: [],
+})
 
 export type TurnResult = { ok: true; session: Session } | { ok: false; error: MoveError }
 

@@ -1,4 +1,5 @@
 import type { Move, PlayerIndex } from '../game/game.ts'
+import type { CanFormWord } from '../game/deal.ts'
 import type { Placement } from '../game/board.ts'
 import { RACK_SIZE } from '../game/play.ts'
 import { newSession, playTurn, timeOut, viewFor, type Session } from '../game/session.ts'
@@ -36,6 +37,7 @@ export interface Store {
 export interface Context {
   store: Store
   isPlayable: (word: string) => boolean
+  canFormWord: CanFormWord
   random: Random
   /** Milliseconds since 1970. */
   now: () => number
@@ -47,13 +49,13 @@ const refuse = (status: number, error: ErrorCode): Reply => ({ status, body: { e
 
 /** Handles one request from a signed-in player. */
 export async function handle(input: unknown, player: string, context: Context): Promise<Reply> {
-  const { store, isPlayable, random, now } = context
+  const { store, isPlayable, canFormWord, random, now } = context
   const request = parseRequest(input)
   if (!request) return refuse(400, 'bad-request')
 
   if (request.action === 'create') {
     const game = await store.create(player, {
-      ...newSession(random),
+      ...newSession(canFormWord, random),
       ...(request.turnSeconds && { clock: { turnSeconds: request.turnSeconds, deadline: null } }),
     })
     return game ? show(game, 0, now()) : refuse(429, 'too-many-games')

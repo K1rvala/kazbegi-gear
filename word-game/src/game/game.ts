@@ -1,4 +1,5 @@
 import { emptyBoard, type Board, type Placement } from './board.ts'
+import type { CanFormWord } from './deal.ts'
 import { evaluatePlay, RACK_SIZE, type PlayError, type ScoredWord } from './play.ts'
 import { BLANK, fullBag, shuffle, tileValue, type Random, type Tile } from './tiles.ts'
 
@@ -46,8 +47,19 @@ export type MoveResult =
   | { ok: true; state: GameState; words: ScoredWord[]; score: number }
   | { ok: false; error: MoveError }
 
-export function newGame(random: Random = Math.random): GameState {
-  const tiles = shuffle(fullBag(), random)
+/** Stops a word list that fits no rack from dealing for ever. Real games need a deal or two. */
+const MAX_DEALS = 10_000
+
+/** Deals until both players can form a word with their first rack. */
+export function newGame(
+  random: Random = Math.random,
+  canFormWord: CanFormWord = () => true,
+): GameState {
+  let tiles = shuffle(fullBag(), random)
+  const isFair = () =>
+    canFormWord(tiles.slice(0, RACK_SIZE)) && canFormWord(tiles.slice(RACK_SIZE, 2 * RACK_SIZE))
+  // Dealing everything again, not just one rack, keeps all fair deals equally likely.
+  for (let deals = 1; deals < MAX_DEALS && !isFair(); deals++) tiles = shuffle(fullBag(), random)
   return {
     board: emptyBoard(),
     players: [

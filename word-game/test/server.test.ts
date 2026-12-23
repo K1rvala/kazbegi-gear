@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { wordFinder, type CanFormWord } from '../src/game/deal.ts'
 import { newGame, type GameState } from '../src/game/game.ts'
 import type { OnlineGame } from '../src/online/protocol.ts'
 import { handle, type Context, type Store, type StoredGame } from '../src/server/handler.ts'
@@ -8,6 +9,7 @@ const ID = '00000000-0000-4000-8000-000000000001'
 const games = new Map<string, StoredGame>()
 let beforeSave = () => {}
 let time = 0
+let canFormWord: CanFormWord
 
 const store: Store = {
   async create(player, session) {
@@ -23,7 +25,9 @@ const store: Store = {
     return true
   },
 }
-const context: Context = { store, isPlayable: (word) => word === 'კაცი', random: seeded(1), now: () => time }
+const context: Context = { store, isPlayable: (word) => word === 'კაცი',
+  canFormWord: (rack) => canFormWord(rack),
+  random: seeded(1), now: () => time }
 const ask = (player: string, input: unknown) => handle(input, player, context)
 const game = async (player: string, input: unknown) => {
   const { status, body } = await ask(player, input)
@@ -39,6 +43,7 @@ const PASS = { type: 'pass' }
 
 beforeEach(async () => {
   time = 1_000_000
+  canFormWord = () => true
   beforeSave = () => {}
   games.clear()
   await game('ana', { action: 'create' })
@@ -87,6 +92,14 @@ describe('seats', () => {
     }
     expect(await refusal('beka', { action: 'join', id: ID })).toEqual([409, 'stale'])
     expect(games.get(ID)!.playerTwo).toBe('gio')
+  })
+})
+
+describe('starting racks', () => {
+  it('let both players form a word', async () => {
+    canFormWord = wordFinder(['დო'])
+    await game('ana', { action: 'create' })
+    for (const { rack } of games.get(ID)!.session.game.players) expect(canFormWord(rack)).toBe(true)
   })
 })
 

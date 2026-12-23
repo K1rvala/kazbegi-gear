@@ -1,9 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
+import { loadWordList } from '../../src/dictionary/load-node.ts'
+import { wordFinder } from '../../src/game/deal.ts'
 import { newGame, type GameState } from '../../src/game/game.ts'
+import type { OnlineGame } from '../../src/online/protocol.ts'
 import { seeded } from '../../test/game/helpers.ts'
 
+const canFormWord = wordFinder(loadWordList())
 const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY } = process.env
 const connect = (key: string) => createClient(SUPABASE_URL!, key, { auth: { persistSession: false } })
 const admin = connect(SUPABASE_SECRET_KEY!)
@@ -217,12 +221,14 @@ test('the database keeps every secret from players', async () => {
   expect((await stranger.from('games').select()).data).toEqual([])
 })
 
-test('a player cannot start more than 20 games an hour', async () => {
+test('a player can start 20 games an hour, each with a word to play', async () => {
   const player = connect(SUPABASE_PUBLISHABLE_KEY!)
   await player.auth.signInAnonymously()
   const create = () => player.functions.invoke('game', { body: { action: 'create' } })
   const first = await Promise.all(Array.from({ length: 10 }, create))
   const second = await Promise.all(Array.from({ length: 10 }, create))
   expect([...first, ...second].filter((r) => r.error)).toEqual([])
+  const racks = [...first, ...second].map((r) => (r.data as OnlineGame).view.rack)
+  expect(racks.filter((rack) => !canFormWord(rack))).toEqual([])
   expect((await create()).error?.context.status).toBe(429)
 })

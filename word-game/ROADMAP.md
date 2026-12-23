@@ -10,7 +10,7 @@ a fluent Georgian speaker should check the words and texts.
 
 | Part | State |
 | --- | --- |
-| Word list | Built: 24,970 words. Not checked by a native speaker |
+| Word list | Built: 24,980 words. Not checked by a native speaker |
 | Rules | Done |
 | Two players on one device | Done and public: [play it](https://claude.ai/artifact/VPpLdo2qF9b8CYCLFq59rE) |
 | Online play, turn timer, resigning | Built and tested, **not live** |
@@ -19,7 +19,7 @@ a fluent Georgian speaker should check the words and texts.
 ## What is built
 
 - **Words.** Nouns in basic form, verbal nouns included, proper names left out.
-- **Rules.** 15x15 board, 7 letters each, bonus squares, blanks, swapping and passing. The game ends
+- **Rules.** 15x15 board, 7 letters each, dealt so that both players can form a word. Bonus squares, blanks, swapping and passing. The game ends
   when a player uses up their letters, or after 6 turns in a row without points.
 - **Game on one device.** Tap, drag or keyboard; letters hidden between turns; a reload keeps the game.
 - **Online game.** Join by link without an account, live moves, a choice of time per turn, resigning.
@@ -27,8 +27,8 @@ a fluent Georgian speaker should check the words and texts.
 
 | Tests | Number | Command |
 | --- | --- | --- |
-| Rules, words, server | 195 | `npm test` |
-| Browser, one device (desktop and phone size) | 40 | `npm run e2e` |
+| Rules, words, server | 208 | `npm test` |
+| Browser, one device (desktop and phone size) | 42 | `npm run e2e` |
 | Browser, two players online (needs Docker) | 14 | `npm run e2e:online` |
 
 All pass. Browser tests run only in Chromium, so Safari and Firefox are untested. Nothing runs the
@@ -49,8 +49,8 @@ tests automatically yet.
 - [ ] **Fluent speaker:** check the word list. In a sample of 300 words about 2% were wrong, and real
       words are missing too.
 - [ ] **You:** choose the final name (not "Scrabble", which is a trademark)
-- [ ] **Claude, then you:** draft more words of 2-3 letters for you to approve. There are only 74, and
-      about 1 in 10 opening hands cannot make any word.
+- [x] **Claude:** make sure that every player can form a word from the starting hand
+- [ ] **You:** approve more words of 3 letters (drafted, 28 suggested)
 - [ ] **Claude:** test in Safari and Firefox
 - [ ] **Claude:** run the tests automatically on every push
 - [ ] **Claude:** protect sign-in from bots. Now only the number of games per player is limited.

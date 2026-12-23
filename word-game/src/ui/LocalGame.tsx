@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { CanFormWord } from '../game/deal.ts'
 import type { Move } from '../game/game.ts'
 import { newSession, playTurn, viewFor } from '../game/session.ts'
 import { Confirm } from './Confirm.tsx'
@@ -6,9 +7,14 @@ import { loadSession, saveSession } from './storage.ts'
 import { Table } from './Table.tsx'
 import { text } from './text.ts'
 
+interface Props {
+  isPlayable: (word: string) => boolean
+  canFormWord: CanFormWord
+}
+
 /** Two players sharing this device. */
-export function LocalGame({ isPlayable }: { isPlayable: (word: string) => boolean }) {
-  const [session, setSession] = useState(loadSession)
+export function LocalGame({ isPlayable, canFormWord }: Props) {
+  const [session, setSession] = useState(() => loadSession(canFormWord))
   const [gameNumber, setGameNumber] = useState(0)
   const [resigning, setResigning] = useState(false)
   useEffect(() => saveSession(session), [session])
@@ -31,7 +37,7 @@ export function LocalGame({ isPlayable }: { isPlayable: (word: string) => boolea
         onMove={move}
         onResign={() => setResigning(true)}
         onNewGame={() => {
-          setSession(newSession())
+          setSession(newSession(canFormWord))
           setGameNumber(gameNumber + 1)
         }}
       />

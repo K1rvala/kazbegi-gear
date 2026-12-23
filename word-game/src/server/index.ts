@@ -2,6 +2,7 @@
 // with the rules engine and the word list, into supabase/functions/game/index.js.
 import { createClient } from '@supabase/supabase-js'
 import wordList from '../../public/words.txt?raw'
+import { wordFinder } from '../game/deal.ts'
 import { handle, type Reply } from './handler.ts'
 import { supabaseStore } from './store.ts'
 
@@ -24,6 +25,7 @@ const admin = createClient(
 const context = {
   store: supabaseStore(admin),
   isPlayable: (word: string) => words.has(word),
+  canFormWord: wordFinder(words),
   // Tiles must not be guessable, so Math.random is not good enough here.
   random: () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32,
   now: Date.now,

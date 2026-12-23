@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { wordFinder } from '../game/deal.ts'
 import { onlineEnabled } from '../online/client.ts'
 import { LocalGame } from './LocalGame.tsx'
 import { Menu } from './Menu.tsx'
@@ -41,6 +42,8 @@ export function App() {
     [words],
   )
 
+  const canFormWord = useMemo(() => wordFinder(typeof words === 'string' ? [] : words), [words])
+
   if (typeof words === 'string') {
     return (
       <Notice>
@@ -60,7 +63,7 @@ export function App() {
     )
   }
 
-  if (!onlineEnabled || hash === '#local') return <LocalGame isPlayable={isPlayable} />
+  if (!onlineEnabled || hash === '#local') return <LocalGame isPlayable={isPlayable} canFormWord={canFormWord} />
   const id = /^#game=([0-9a-f-]+)$/i.exec(hash)?.[1]
   return id ? <OnlineGame key={id} id={id} isPlayable={isPlayable} /> : <Menu />
 }

@@ -251,6 +251,26 @@ test('credits the authors of the word list', async ({ page }) => {
   await expect(dialog).toHaveCount(0)
 })
 
+test('both players start with letters that make a word', async ({ page }) => {
+  // With only one word allowed, a deal that does not check for it would hardly ever fit.
+  await page.route('**/words.txt', (route) => route.fulfill({ body: 'დო\n' }))
+  await page.goto('/')
+  const saved = () =>
+    page.evaluate((key) => JSON.parse(localStorage.getItem(key)!) as { game: GameState }, KEY)
+  const canSpell = ({ game }: { game: GameState }) =>
+    game.players.map(({ rack }) => {
+      const missing = ['დ', 'ო'].filter((letter) => !rack.includes(letter)).length
+      return missing <= rack.filter((tile) => tile === '_').length
+    })
+  await expect(page.getByText('მოთამაშე 1-ის სვლაა')).toBeVisible()
+  const first = await saved()
+  expect(canSpell(first)).toEqual([true, true])
+  await button(page, 'ახალი თამაში').click()
+  await button(page, 'თავიდან დაწყება').click()
+  await expect.poll(saved).not.toEqual(first)
+  expect(canSpell(await saved())).toEqual([true, true])
+})
+
 test('survives a damaged save', async ({ page }) => {
   await page.addInitScript((key) => localStorage.setItem(key, '{"game":{'), KEY)
   await page.goto('/')

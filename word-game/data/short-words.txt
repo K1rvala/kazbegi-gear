@@ -2,4 +2,6 @@
 # trusted here: it accepts 45.6% of all two-letter pairs. Nothing else this
 # short is allowed. Drafted by Claude, not yet checked by a native speaker.
 ბე ბუ და დო ია კუ რუ ძე ძუ ხე ცა ჭა
+# Musical notes (with დო above), Greek letters and the game of go
+რე მი ფა ლა სი პი რო ფი ხი გო
 აბი ავი ალი ჭრა არე ასი ასო ათი ბია ბზა ბზე ბოა გზა დრო დღე ენა ერა ერი ეზო ექო ზნე თმა თლა თხა მზე მთა ოდა ომი ორი ოცი რვა რძე რქა სია სკა სმა სვე ტბა ტყე უბე უთო ურო ფშა ფხა ქვა ქნა ღრე ყბა ყდა ყმა ჩაი ცდა ცრა ძმა ძია თვე წვა ჭია ჭმა ხბო ხმა ხნა
