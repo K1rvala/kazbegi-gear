@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { passBotCheck } from './bot-check.ts'
+import { saveNamed } from '../ui/storage.ts'
 import type {
   Answer,
   ErrorCode,
@@ -31,29 +31,16 @@ let client: Promise<SupabaseClient> | undefined
 export const getClient = () =>
   (client ??= import('@supabase/supabase-js').then(({ createClient }) => createClient(URL!, KEY!, { auth: { flowType: 'pkce' } })))
 
-let signingIn: Promise<void> | undefined
-/** Gives this browser an anonymous account, once; it is what makes a seat in a game theirs. */
-function signIn() {
-  signingIn ??= (async () => {
-    const { auth } = await getClient()
-    // After signing out, the next request needs a new guest.
-    auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') signingIn = undefined
-    })
-    const { data } = await auth.getSession()
-    if (data.session) return
-    const captchaToken = await passBotCheck()
-    const { error } = await auth.signInAnonymously(captchaToken ? { options: { captchaToken } } : undefined)
-    if (error) throw new OnlineError('offline')
-  })().catch((error: unknown) => {
-    signingIn = undefined
-    throw error
-  })
-  return signingIn
+/** Tells the screens that the player has signed out, or needs a name. */
+export const accountChanged = new EventTarget()
+
+export async function leaveAccount() {
+  const { auth } = await getClient()
+  await auth.signOut({ scope: 'local' })
+  accountChanged.dispatchEvent(new Event('change'))
 }
 
 async function send<R extends GameRequest | OtherRequest>(request: R): Promise<Answer<R>> {
-  await signIn()
   const { functions } = await getClient()
   const { data, error } = await functions.invoke<Answer<R>>('game', { body: request })
   if (data) return data
@@ -66,26 +53,27 @@ export async function request<R extends GameRequest | OtherRequest>(body: R): Pr
   try {
     return await send(body)
   } catch (error) {
-    if (!(error instanceof OnlineError) || error.code !== 'signed-out') throw error
-    // The saved account no longer exists; start again with a new one.
-    const { auth } = await getClient()
-    await auth.signOut({ scope: 'local' })
-    signingIn = undefined
-    return send(body)
+    const code = error instanceof OnlineError ? error.code : null
+    // The account no longer exists, for example because it was deleted on another device.
+    if (code === 'signed-out' || code === 'account-needed') await leaveAccount()
+    if (code === 'name-needed') {
+      saveNamed(null)
+      accountChanged.dispatchEvent(new Event('change'))
+    }
+    throw error
   }
 }
 
-export const createGame = (turnSeconds: TurnLimit, name: string) =>
-  request({ action: 'create', turnSeconds, name })
+export const createGame = (turnSeconds: TurnLimit) => request({ action: 'create', turnSeconds })
 export const fetchGame = (id: string) => request({ action: 'get', id })
 export const sendMove = (game: OnlineGame, move: Extract<GameRequest, { action: 'move' }>['move']) =>
   request({ action: 'move', id: game.id, version: game.version, move })
 
 /** Takes the free seat, or returns the game if this player already has one. */
-export const joinGame = (id: string, name: string) =>
-  request({ action: 'join', id, name }).catch((error: unknown) => {
+export const joinGame = (id: string) =>
+  request({ action: 'join', id }).catch((error: unknown) => {
     // Someone changed the game at that moment. Look again: the seat may still be free.
-    if (error instanceof OnlineError && error.code === 'stale') return request({ action: 'join', id, name })
+    if (error instanceof OnlineError && error.code === 'stale') return request({ action: 'join', id })
     throw error
   })
 
@@ -135,7 +123,7 @@ export interface GameSummary {
   state: 'waiting' | 'your-turn' | 'their-turn' | 'finished'
 }
 
-/** This player's latest games, without signing in anyone new. */
+/** This player's latest games. */
 export async function recentGames(): Promise<GameSummary[]> {
   const db = await getClient()
   const { data: auth } = await db.auth.getSession()

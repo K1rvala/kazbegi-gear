@@ -2,7 +2,7 @@ import type { Level } from '../game/bot.ts'
 import type { Session } from '../game/session.ts'
 
 const KEY = 'word-game/session/1'
-const NAME = 'word-game/name'
+const NAMED = 'word-game/named'
 const LEVEL = 'word-game/level'
 
 /** A game on this device. With `computer` set, that is player 2, at this level. */
@@ -41,9 +41,9 @@ export function loadSession(): LocalSession | null {
 
 export const saveSession = (session: LocalSession) => write(KEY, JSON.stringify(session))
 
-/** What the player is called online; null if they were never asked, '' if they did not say. */
-export const loadName = () => read(NAME)
-export const saveName = (name: string) => write(NAME, name)
+/** Id of the account that is known to have a name. */
+export const loadNamed = () => read(NAMED)
+export const saveNamed = (id: string | null) => write(NAMED, id ?? '')
 
 export const loadLevel = () => read(LEVEL) as Level | null
 export const saveLevel = (level: Level) => write(LEVEL, level)

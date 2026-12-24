@@ -95,9 +95,11 @@ export const text = {
   home: 'მთავარი',
   playFriend: 'მოიწვიეთ მეგობარი',
   ranked: 'რანგული თამაში',
-  rankedNote: 'შემთხვევითი მეტოქე თქვენი რეიტინგის მიხედვით. საჭიროა შესვლა.',
-  signInWhy: 'შედით, რომ თქვენი რეიტინგი შევინახოთ. მეგობართან და კომპიუტერთან თამაშს შესვლა არ სჭირდება.',
-  signInNotReady: 'შესვლა ჯერ არ არის ჩართული. მანამდე ითამაშეთ მეგობართან ან კომპიუტერთან.',
+  rankedNote: 'შემთხვევითი მეტოქე თქვენი რეიტინგის მიხედვით.',
+  friendlyNote: 'მეგობართან და კომპიუტერთან თამაში რეიტინგს არ ცვლის.',
+  signInWhy: 'სათამაშოდ შედით თქვენი ანგარიშით.',
+  signInToJoin: 'თქვენ თამაშში მოგიწვიეს. სათამაშოდ შედით თქვენი ანგარიშით.',
+  openInBrowser: 'Google-ით შესვლა აქ არ მუშაობს. გახსენით ეს გვერდი Chrome-ში ან Safari-ში.',
   signInWith: { google: 'Google-ით შესვლა', apple: 'Apple-ით შესვლა' },
   signInFailed: 'შესვლა ვერ მოხერხდა. სცადეთ თავიდან.',
   signOut: 'გასვლა',
@@ -140,8 +142,6 @@ export const text = {
   squaresNote: 'უჯრა მოქმედებს მხოლოდ იმ სვლაში, როცა მას ასოთი დაფარავთ.',
   playLocal: 'ითამაშეთ ამ მოწყობილობაზე',
   yourName: 'თქვენი სახელი',
-  invited: 'თქვენ თამაშში მოგიწვიეს',
-  join: 'თამაშის დაწყება',
   turnLimit: 'დრო ერთ სვლაზე',
   turnLimitOf: (seconds: number | null) =>
     seconds === null ? 'უვადოდ' : seconds >= 86_400 ? '1 დღე' : `${seconds / 60} წუთი`,
@@ -233,6 +233,8 @@ export function describeOnlineError(code: ErrorCode | 'offline'): string {
       return 'ძალიან ბევრი თამაში გაქვთ დაწყებული. სცადეთ მოგვიანებით.'
     case 'account-needed':
       return 'ამისთვის საჭიროა შესვლა.'
+    case 'name-needed':
+      return 'ჯერ აირჩიეთ სახელი.'
     case 'name-taken':
       return 'ეს სახელი დაკავებულია. აირჩიეთ სხვა.'
     case 'too-many-reports':

@@ -31,7 +31,7 @@ To do the same here, install those browsers and set `ALL_BROWSERS=1`.
 These steps do not need Docker. Run `npm install` first.
 
 1. Create a project at [supabase.com](https://supabase.com/dashboard).
-2. In its Authentication settings, allow anonymous sign-ins. Players need no email or password.
+2. Set up signing in as described below. Leave anonymous sign-ins off.
 3. Send it the database and the server function:
 
    ```bash
@@ -47,16 +47,15 @@ These steps do not need Docker. Run `npm install` first.
 Run step 3 again after changing the word list, the rules or the server, and step 5 with it,
 so that the browser and the server agree.
 
-### Accounts and ranked games
+### Accounts
 
-Ranked games need Google or Apple sign-in. A button appears in the game as soon as its provider is
-turned on in Supabase; until then the game says that signing in is not ready.
+The online site is only for players who have signed in with Google or Apple, also against the computer.
+Only ranked games change the rating. A sign-in button appears as soon as its provider is turned on in
+Supabase. A build without Supabase has no accounts and offers the game on one device to everyone.
 
 1. In Supabase, under Authentication > URL Configuration, set the Site URL to the game's address, and
    add the same address, ending in `/`, to the Redirect URLs.
-2. Under Authentication > Sign In / Providers, turn on "Allow manual linking". Guests who sign in then
-   keep their games.
-3. Follow Supabase's guide for [Google](https://supabase.com/docs/guides/auth/social-login/auth-google)
+2. Follow Supabase's guide for [Google](https://supabase.com/docs/guides/auth/social-login/auth-google)
    or [Apple](https://supabase.com/docs/guides/auth/social-login/auth-apple). The callback address is
    `https://<project ref>.supabase.co/auth/v1/callback`.
 
@@ -70,14 +69,6 @@ They tell players that it is their turn when the game is closed. Without them ev
 2. Repeat steps 3 and 5 above.
 
 The game must be on an `https://` address. On an iPhone, players must first add it to the home screen.
-
-### Keeping bots out (optional)
-
-1. Create a free [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile) widget for
-   your address.
-2. Put its **site** key in `.env.local` as `VITE_TURNSTILE_SITE_KEY`, then build and upload the site.
-3. Turn on CAPTCHA protection in Supabase's Authentication settings and enter the **secret** key there.
-   Do this last: from then on, a site without the key cannot sign anyone in.
 
 ### Words that players report
 
@@ -100,8 +91,6 @@ Add good ones to `data/allow.txt` and bad ones to `data/block.txt`, then run `np
 - Whoever creates a game picks the time for one turn. Running out of it loses the game. The clock
   starts with the third turn, as the players may not know yet that the game has begun. The server
   checks it whenever someone asks for the game, so no scheduled job is needed.
-- A player is an anonymous account kept in the browser. Clearing the browser's data, or changing
-  device, loses the seat.
 - The invitation link gives the free seat to whoever accepts it first.
 - A rematch is a new game with the seats changed. Its id is saved in the finished game first, so two
   players who ask at the same moment get the same one.

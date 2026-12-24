@@ -3,10 +3,8 @@ import { createGame, OnlineError, recentGames, type GameSummary } from '../onlin
 import { TURN_LIMITS, type TurnLimit } from '../online/protocol.ts'
 import { Credits } from './Credits.tsx'
 import { HowTo } from './HowTo.tsx'
-import { NameField } from './NameField.tsx'
 import { Notice } from './Notice.tsx'
 import { Radios } from './Radios.tsx'
-import { loadName, saveName } from './storage.ts'
 import { describeOnlineError, text } from './text.ts'
 
 // Some browsers lack Georgian; German writes dates the same way in digits.
@@ -16,7 +14,6 @@ const formatDate = new Intl.DateTimeFormat(['ka', 'de'], { dateStyle: 'short', t
 export function Menu() {
   const [recent, setRecent] = useState<GameSummary[]>([])
   const [turnSeconds, setTurnSeconds] = useState<TurnLimit>(86_400)
-  const [name, setName] = useState(() => loadName() ?? '')
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<OnlineError['code'] | null>(null)
 
@@ -32,9 +29,8 @@ export function Menu() {
   const create = async () => {
     setCreating(true)
     setError(null)
-    saveName(name)
     try {
-      location.hash = `game=${(await createGame(turnSeconds, name)).id}`
+      location.hash = `game=${(await createGame(turnSeconds)).id}`
     } catch (e) {
       setError(e instanceof OnlineError ? e.code : 'offline')
       setCreating(false)
@@ -50,7 +46,6 @@ export function Menu() {
         <p>{text.rankedNote}</p>
       </div>
       <div className="choices">
-        <NameField value={name} onChange={setName} />
         <button className="button" disabled={creating} onClick={() => void create()}>
           {creating ? text.connecting : text.playFriend}
         </button>
@@ -61,6 +56,7 @@ export function Menu() {
           label={text.turnLimitOf}
           onChange={setTurnSeconds}
         />
+        <p>{text.friendlyNote}</p>
         <a className="button" href="#local">
           {text.playLocal}
         </a>

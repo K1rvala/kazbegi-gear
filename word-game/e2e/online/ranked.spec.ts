@@ -1,49 +1,15 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { admin, browserOf, button, connect, member, rack, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, tokenKey, unique, type Member } from './helpers.ts'
 
 // Players here find each other by themselves, so two tests at once would mix them up.
 test.describe.configure({ mode: 'default' })
 
-const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY } = process.env
-const connect = (key: string) => createClient(SUPABASE_URL!, key, { auth: { persistSession: false } })
-const admin = connect(SUPABASE_SECRET_KEY!)
-/** Where the browser keeps its Supabase session. */
-const tokenKey = `sb-${new URL(SUPABASE_URL!).hostname.split('.')[0]}-auth-token`
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const rack = (page: Page) => page.locator('.rack')
-
-let count = 0
-const unique = (name: string) => `${name} ${Date.now().toString(36).slice(-5)}${count++}`
-
-/** Someone who has signed in. Google and Apple cannot be tested, so with a password. */
-async function member(rating?: number) {
-  const email = `${crypto.randomUUID()}@example.com`
-  const password = crypto.randomUUID()
-  const { data } = await admin.auth.admin.createUser({ email, password, email_confirm: true })
-  const client = connect(SUPABASE_PUBLISHABLE_KEY!)
-  const { data: login } = await client.auth.signInWithPassword({ email, password })
-  const id = data.user!.id
-  const name = unique('წევრი')
-  if (rating) {
-    expect((await admin.from('profiles').insert({ player: id, name, rating })).error).toBeNull()
-  }
-  return { id, name, client, session: login.session! }
-}
-
-async function open(browser: Browser, { session }: { session: object }) {
-  const context = await browser.newContext()
-  await context.addInitScript(
-    ([key, value]) => {
-      if (!sessionStorage.getItem('given')) localStorage.setItem(key!, value!)
-      sessionStorage.setItem('given', 'yes')
-    },
-    [tokenKey, JSON.stringify(session)],
-  )
-  const page = await context.newPage()
-  await page.goto('/')
-  await page.getByRole('link', { name: 'რანგული თამაში' }).click()
+async function open(browser: Browser, player: Member) {
+  const page = await browserOf(browser, player)
+  await page.goto('/#ranked')
   return page
 }
 
@@ -59,12 +25,20 @@ test.beforeEach(async () => {
   await admin.from('match_queue').delete().gte('turn_seconds', 0)
 })
 
-test('guests are asked to sign in, with Google or Apple', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('link', { name: 'რანგული თამაში' }).click()
-  await expect(button(page, 'Apple-ით შესვლა')).toBeVisible()
+test('nothing can be played without signing in', async ({ page }) => {
+  for (const hash of ['', '#local', '#ranked', '#game=00000000-0000-4000-8000-000000000000']) {
+    await page.goto(`/${hash}`)
+    await page.reload()
+    await expect(button(page, 'Google-ით შესვლა')).toBeVisible()
+    await expect(button(page, 'Apple-ით შესვლა')).toBeVisible()
+    await expect(page.getByRole('button')).toHaveCount(2)
+  }
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+})
+
+test('signing in goes through Google', async ({ page }) => {
   await pretendGoogle(page)
+  await page.goto('/')
   const start = page.waitForRequest(/\/auth\/v1\/authorize/)
   await button(page, 'Google-ით შესვლა').click()
   const sent = new URL((await start).url()).searchParams
@@ -72,6 +46,13 @@ test('guests are asked to sign in, with Google or Apple', async ({ page }) => {
   expect(sent.get('redirect_to')).toBe(new URL('/', test.info().project.use.baseURL).href)
   expect(sent.get('code_challenge')).toBeTruthy()
   await expect(page.getByText('Google', { exact: true })).toBeVisible()
+})
+
+test('someone inside another app is told to use a real browser', async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605 [FBAN/MessengerForiOS;FBAV/500.0]' })
+  const page = await context.newPage()
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('Chrome')
 })
 
 /** Stands in for Google, and for the step before it, in which Supabase itself asks Google. */
@@ -86,16 +67,17 @@ async function pretendGoogle(page: Page, canLink = true) {
   )
 }
 
-async function becomeGuest(page: Page) {
-  await page.goto('/')
-  await button(page, 'მოიწვიეთ მეგობარი').click()
-  await expect(page.getByLabel('მოსაწვევი ბმული')).toBeVisible()
-  await page.goto('/#ranked')
+/** Players from before signing in was required are still guests. */
+async function guest(browser: Browser) {
+  const { data } = await connect().auth.signInAnonymously()
+  const page = await browserOf(browser, { session: data.session! })
+  return page
 }
 
-test('a guest who has played becomes the account, or signs in to one that exists', async ({ page }) => {
+test('a guest who has played becomes the account, or signs in to one that exists', async ({ browser }) => {
+  const page = await guest(browser)
   await pretendGoogle(page)
-  await becomeGuest(page)
+  await page.goto('/')
   await button(page, 'Google-ით შესვლა').click()
   await expect(page).toHaveURL('https://accounts.google.com/signin')
   // What Supabase answers if that Google account has played before.
@@ -103,14 +85,23 @@ test('a guest who has played becomes the account, or signs in to one that exists
   await expect(page).toHaveURL(/\/auth\/v1\/authorize\?provider=google/)
 })
 
-test('a guest can sign in even if Supabase does not link accounts', async ({ page }) => {
+test('a guest can sign in even if Supabase does not link accounts', async ({ browser }) => {
+  const page = await guest(browser)
   await pretendGoogle(page, false)
-  await becomeGuest(page)
+  await page.goto('/')
   await button(page, 'Google-ით შესვლა').click()
   await expect(page).toHaveURL(/\/auth\/v1\/authorize\?provider=google/)
 })
 
-test('coming back with a code signs in', async ({ page, baseURL }) => {
+test('an invited friend signs in, chooses a name and is in the game', async ({ page, baseURL }) => {
+  const host = await member()
+  const { id } = await ask(host.client, { action: 'create' })
+  await pretendGoogle(page)
+  await page.goto(`/#game=${id}`)
+  await expect(page.getByText('თქვენ თამაშში მოგიწვიეს.')).toBeVisible()
+  await button(page, 'Google-ით შესვლა').click()
+  await expect(page.getByText('Google', { exact: true })).toBeVisible()
+
   // A link by email ends in the same way as Google does, and works without Google.
   const verifier = randomBytes(48).toString('hex')
   const email = `${randomUUID()}@example.com`
@@ -135,13 +126,17 @@ test('coming back with a code signs in', async ({ page, baseURL }) => {
   )
   await page.goto(link)
   await expect(page.getByRole('heading', { name: 'აირჩიეთ სახელი' })).toBeVisible()
-  await expect(page).toHaveURL(`${baseURL}/#ranked`)
+  await page.getByLabel('თქვენი სახელი').fill(unique('სტუმარი'))
+  await button(page, 'გაგრძელება').click()
+  await expect(rack(page)).toBeVisible()
+  await expect(page).toHaveURL(`${baseURL}/#game=${id}`)
+  await expect(page.locator('.score').first()).toContainText(host.name)
 })
 
 test('coming back without having signed in is explained', async ({ page }) => {
   await page.goto('/?error=server_error&error_code=unexpected_failure#error=server_error')
   await expect(page.getByRole('alert')).toHaveText('შესვლა ვერ მოხერხდა. სცადეთ თავიდან.')
-  await expect(page).toHaveURL(/\/#ranked$/)
+  await expect(page).toHaveURL(/:4174\/$/)
   // Changing one's mind needs no message.
   await page.goto('/?error=access_denied#error=access_denied')
   await expect(button(page, 'Google-ით შესვლა')).toBeVisible()
@@ -149,7 +144,7 @@ test('coming back without having signed in is explained', async ({ page }) => {
 })
 
 test('two members find each other, play, and their ratings change', async ({ browser }) => {
-  const [ana, beka] = [await member(), await member()]
+  const [ana, beka] = [await member({ name: null }), await member({ name: null })]
   const taken = unique('სახელი')
   const pages = [await open(browser, ana), await open(browser, beka)] as const
 
@@ -187,7 +182,7 @@ test('two members find each other, play, and their ratings change', async ({ bro
 })
 
 test('a search can be stopped, and leaving the page stops a quick one', async ({ browser }) => {
-  const ana = await member(1200)
+  const ana = await member()
   const page = await open(browser, ana)
   const waiting = async () => (await admin.from('match_queue').select('turn_seconds').eq('player', ana.id)).data
   await button(page, 'მოძებნეთ მეტოქე').click()
@@ -210,16 +205,8 @@ test('a search can be stopped, and leaving the page stops a quick one', async ({
   await expect(button(page, 'ძებნის შეწყვეტა')).toBeVisible()
 })
 
-test('a member on a new device goes straight into the game', async ({ browser }) => {
-  const [ana, beka] = [await member(1200), await member(1200)]
-  const page = await open(browser, ana)
-  await button(page, 'მოძებნეთ მეტოქე').click()
-  await expect.poll(async () => (await seek(beka.client)).game).toBeTruthy()
-  await expect(rack(page)).toBeVisible({ timeout: 10_000 })
-})
-
 test('opponents are of similar strength, unless one has waited long', async () => {
-  const [weak, strong, near] = [await member(1200), await member(1900), await member(1290)]
+  const [weak, strong, near] = [await member(), await member({ rating: 1900 }), await member({ rating: 1290 })]
   expect(await seek(weak.client)).toEqual({ game: null })
   expect(await seek(strong.client)).toEqual({ game: null })
   const { game } = await seek(near.client)
@@ -228,7 +215,7 @@ test('opponents are of similar strength, unless one has waited long', async () =
   expect(await seek(weak.client)).toEqual({ game })
   expect(await seek(strong.client)).toEqual({ game: null })
 
-  const patient = await member(1200)
+  const patient = await member()
   expect(await seek(patient.client)).toEqual({ game: null })
   const since = new Date(Date.now() - 60_000).toISOString()
   await admin.from('match_queue').update({ since }).eq('player', strong.id)
@@ -236,7 +223,7 @@ test('opponents are of similar strength, unless one has waited long', async () =
 })
 
 test('only those who are still there and want the same time are matched', async () => {
-  const [gone, quick, slow] = [await member(1200), await member(1200), await member(1200)]
+  const [gone, quick, slow] = [await member(), await member(), await member()]
   await seek(gone.client)
   const seen_at = new Date(Date.now() - 20_000).toISOString()
   await admin.from('match_queue').update({ seen_at }).eq('player', gone.id)
@@ -244,11 +231,11 @@ test('only those who are still there and want the same time are matched', async 
   expect(await seek(slow.client, 86_400)).toEqual({ game: null })
   // A patient player is still found much later.
   await admin.from('match_queue').update({ seen_at }).eq('player', slow.id)
-  expect((await seek((await member(1200)).client, 86_400)).game).toBeTruthy()
+  expect((await seek((await member()).client, 86_400)).game).toBeTruthy()
 })
 
 test('many who search at the same moment each get one opponent', async () => {
-  const members = await Promise.all(Array.from({ length: 8 }, () => member(1200)))
+  const members = await Promise.all(Array.from({ length: 8 }, () => member()))
   await Promise.all(members.map(({ client }) => seek(client)))
   const answers = await Promise.all(members.map(({ client }) => seek(client)))
   const games = answers.map((answer) => answer.game as string)
@@ -257,7 +244,7 @@ test('many who search at the same moment each get one opponent', async () => {
 })
 
 test('beating a stronger player is worth more, and running out of time counts', async () => {
-  const [low, high] = [await member(1200), await member(1300)]
+  const [low, high] = [await member(), await member({ rating: 1300 })]
   await seek(low.client)
   const { game: id } = await seek(high.client)
   const { data } = await admin.from('game_sessions').select('session').eq('game_id', id).single()
@@ -278,15 +265,19 @@ test('beating a stronger player is worth more, and running out of time counts', 
 })
 
 test('guests cannot get around signing in', async () => {
-  const guest = connect(SUPABASE_PUBLISHABLE_KEY!)
+  const guest = connect()
   await guest.auth.signInAnonymously()
-  for (const body of [{ action: 'standing' }, { action: 'set-name', name: 'x' }, { action: 'seek', turnSeconds: 180 }]) {
+  const id = '00000000-0000-4000-8000-000000000000'
+  for (const body of [
+    { action: 'standing' }, { action: 'set-name', name: 'x' }, { action: 'seek', turnSeconds: 180 },
+    { action: 'create' }, { action: 'join', id }, { action: 'get', id }, { action: 'report', word: 'კაცი', kind: 'wrong' },
+  ]) {
     expect(await ask(guest, body)).toEqual({ error: 'account-needed' })
   }
 })
 
 test('a friendly game leaves the ratings alone', async () => {
-  const [ana, beka] = [await member(1200), await member(1200)]
+  const [ana, beka] = [await member(), await member()]
   const game = await ask(ana.client, { action: 'create' })
   await ask(beka.client, { action: 'join', id: game.id })
   const over = await ask(ana.client, { action: 'move', id: game.id, version: 1, move: { type: 'resign' } })
@@ -295,7 +286,7 @@ test('a friendly game leaves the ratings alone', async () => {
 })
 
 test('deleting the account gives the opponent the win and removes everything', async ({ browser }) => {
-  const [ana, beka] = [await member(1200), await member(1200)]
+  const [ana, beka] = [await member(), await member()]
   await seek(ana.client, 86_400)
   expect((await seek(beka.client, 86_400)).game).toBeTruthy()
   const page = await open(browser, ana)
@@ -308,11 +299,19 @@ test('deleting the account gives the opponent the win and removes everything', a
   expect((await admin.from('games').select('id').or(`player_one.eq.${ana.id},player_two.eq.${ana.id}`)).data).toEqual([])
 })
 
-test('signing out leaves a guest who can still play', async ({ browser }) => {
-  const page = await open(browser, await member(1200))
+test('signing out closes the game', async ({ browser }) => {
+  const page = await open(browser, await member())
   await button(page, 'გასვლა').click()
   await expect(button(page, 'Google-ით შესვლა')).toBeVisible()
-  await page.getByRole('link', { name: 'მთავარი' }).click()
-  await button(page, 'მოიწვიეთ მეგობარი').click()
-  await expect(page.getByLabel('მოსაწვევი ბმული')).toBeVisible()
+  await page.goto('/#local')
+  await expect(button(page, 'Google-ით შესვლა')).toBeVisible()
+})
+
+test('an account deleted elsewhere must sign in again', async ({ browser }) => {
+  const ana = await member()
+  const page = await open(browser, ana)
+  await expect(page.getByText(ana.name).first()).toBeVisible()
+  await admin.auth.admin.deleteUser(ana.id)
+  await button(page, 'მოძებნეთ მეტოქე').click()
+  await expect(button(page, 'Google-ით შესვლა')).toBeVisible()
 })

@@ -205,6 +205,7 @@
     // Allow/disallow new user signups to your project. Existing users can still sign in.
     "enable_signup": true,
     // Allow/disallow anonymous sign-ins to your project.
+    // Off in the real project. On here to test that the server turns guests away.
     "enable_anonymous_sign_ins": true,
     // Allow/disallow testing manual linking of accounts
     "enable_manual_linking": true,

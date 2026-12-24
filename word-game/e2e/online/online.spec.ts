@@ -1,22 +1,16 @@
 import { execFileSync } from 'node:child_process'
 import AxeBuilder from '@axe-core/playwright'
 import { chromium, expect, test, type Browser, type Page } from '@playwright/test'
-import { createClient } from '@supabase/supabase-js'
 import { loadWordList } from '../../src/dictionary/load-node.ts'
 import { wordFinder } from '../../src/game/deal.ts'
 import { newGame, type GameState } from '../../src/game/game.ts'
 import type { OnlineGame } from '../../src/online/protocol.ts'
 import { seeded } from '../../test/game/helpers.ts'
+import { admin, browserOf, button, connect, member, rack } from './helpers.ts'
 
 const canFormWord = wordFinder(loadWordList())
-const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY } = process.env
-const connect = (key: string) => createClient(SUPABASE_URL!, key, { auth: { persistSession: false } })
-const admin = connect(SUPABASE_SECRET_KEY!)
-
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const square = (page: Page, row: number, col: number) =>
   page.locator(`[data-row="${row}"][data-col="${col}"]`)
-const rack = (page: Page) => page.locator('.rack')
 const idOf = (page: Page) => page.url().split('#game=')[1]!
 
 async function lay(page: Page, word: string, row: number, col: number) {
@@ -42,7 +36,7 @@ async function setGame(id: string, change: Partial<GameState> = {}, secondsLeft?
       session: {
         game,
         log: [],
-        names: [name || null, null],
+        names: [name, null],
         ...(secondsLeft && { clock: { turnSeconds: 180, deadline: Date.now() + secondsLeft * 1000 } }),
       },
     })
@@ -50,30 +44,19 @@ async function setGame(id: string, change: Partial<GameState> = {}, secondsLeft?
   expect(error).toBeNull()
 }
 
-/** Opens an invitation as someone who has not played online before. */
-async function accept(page: Page, url: string, name = '') {
-  await page.goto(url)
-  await page.getByLabel('თქვენი სახელი').fill(name)
-  await button(page, 'თამაშის დაწყება').click()
-}
-
 /** Two players, each in a browser of their own, in one game. */
-async function twoPlayers(
-  browser: Browser, change?: Partial<GameState>, secondsLeft?: number, names: [string, string] = ['', ''],
-) {
-  const [ana, beka] = await Promise.all(
-    [0, 1].map(async () => (await browser.newContext()).newPage()),
-  ) as [Page, Page]
+async function twoPlayers(browser: Browser, change?: Partial<GameState>, secondsLeft?: number, second?: string) {
+  const members = [await member(), await member(second ? { name: second } : {})] as const
+  const [ana, beka] = [await browserOf(browser, members[0]), await browserOf(browser, members[1])]
   await ana.goto('/')
-  await ana.getByLabel('თქვენი სახელი').fill(names[0])
   await button(ana, 'მოიწვიეთ მეგობარი').click()
   await expect(ana.getByRole('heading', { name: 'მოიწვიეთ მეტოქე' })).toBeVisible()
-  await setGame(idOf(ana), change, secondsLeft, names[0])
-  await accept(beka, await ana.getByLabel('მოსაწვევი ბმული').inputValue(), names[1])
+  await setGame(idOf(ana), change, secondsLeft, members[0].name)
+  await beka.goto(await ana.getByLabel('მოსაწვევი ბმული').inputValue())
   // Ana's page moves on by itself.
   await expect(rack(ana)).toBeVisible()
   await expect(rack(beka)).toBeVisible()
-  return { ana, beka }
+  return { ana, beka, names: [members[0].name, members[1].name] as const }
 }
 
 test('two players invite, join and take turns live', async ({ browser }) => {
@@ -95,7 +78,7 @@ test('two players invite, join and take turns live', async ({ browser }) => {
 })
 
 test('tells each player who won', async ({ browser }) => {
-  const { ana, beka } = await twoPlayers(browser, {
+  const { ana, beka, names } = await twoPlayers(browser, {
     bag: [],
     players: [
       { rack: [...'კაცი'], score: 0 },
@@ -105,27 +88,25 @@ test('tells each player who won', async ({ browser }) => {
   await lay(ana, 'კაცი', 7, 7)
   await button(ana, 'სვლა').click()
   await expect(ana.getByRole('heading', { name: 'თქვენ გაიმარჯვეთ' })).toBeVisible()
-  await expect(beka.getByRole('heading', { name: 'მეტოქემ გაიმარჯვა' })).toBeVisible()
+  await expect(beka.getByRole('heading', { name: `გაიმარჯვა: ${names[0]}` })).toBeVisible()
 })
 
 test('the clock counts down and running out of time loses', async ({ browser }) => {
-  const { ana, beka } = await twoPlayers(browser, {}, 10)
+  const { ana, beka, names } = await twoPlayers(browser, {}, 10)
   for (const page of [ana, beka]) await expect(page.getByRole('timer')).toHaveText(/^0:0[1-9]$/)
-  await expect(ana.getByRole('heading', { name: 'მეტოქემ გაიმარჯვა' })).toBeVisible({ timeout: 15_000 })
+  await expect(ana.getByRole('heading', { name: `გაიმარჯვა: ${names[1]}` })).toBeVisible({ timeout: 15_000 })
   await expect(ana.locator('.cover')).toContainText('დრო ამოგეწურათ')
   await expect(beka.getByRole('heading', { name: 'თქვენ გაიმარჯვეთ' })).toBeVisible()
   await expect(beka.locator('.cover')).toContainText('მეტოქეს დრო ამოეწურა')
 })
 
 test('the chosen time starts after both first turns', async ({ browser }) => {
-  const [ana, beka] = (await Promise.all(
-    [0, 1].map(async () => (await browser.newContext()).newPage()),
-  )) as [Page, Page]
+  const [ana, beka] = [await browserOf(browser, await member()), await browserOf(browser, await member())]
   await ana.goto('/')
   await ana.getByText('3 წუთი').click()
   await button(ana, 'მოიწვიეთ მეგობარი').click()
   await expect(ana.getByText('დრო ერთ სვლაზე: 3 წუთი.')).toBeVisible()
-  await accept(beka, ana.url())
+  await beka.goto(ana.url())
   const pass = async (page: Page) => {
     await button(page, 'გამოტოვება').click()
     await page.getByRole('dialog').getByRole('button', { name: 'გამოტოვება' }).click()
@@ -154,31 +135,30 @@ test('a player can resign while the opponent plays', async ({ browser }) => {
 })
 
 test('players see each other’s names, also in the list of games', async ({ browser }) => {
-  const { ana, beka } = await twoPlayers(browser, {}, undefined, ['ანა', 'ბექა'])
-  await expect(ana.locator('.score').nth(1)).toContainText('ბექა')
-  await expect(beka.locator('.score').first()).toContainText('ანა')
+  const { ana, beka, names } = await twoPlayers(browser)
+  await expect(ana.locator('.score').nth(1)).toContainText(names[1])
+  await expect(beka.locator('.score').first()).toContainText(names[0])
   await expect(ana).toHaveTitle('● თქვენი სვლაა')
   await expect(beka).toHaveTitle('სიტყვა სიტყვაზე')
 
-  for (const [page, opponent, state] of [[ana, 'ბექა', 'თქვენი სვლაა'], [beka, 'ანა', 'მეტოქის სვლაა']] as const) {
+  for (const [page, opponent, state] of [[ana, names[1], 'თქვენი სვლაა'], [beka, names[0], 'მეტოქის სვლაა']] as const) {
     await page.getByRole('link', { name: 'მთავარი' }).click()
     const game = page.getByRole('navigation', { name: 'თქვენი თამაშები' }).getByRole('link')
     await expect(game).toContainText(opponent)
     await expect(game).toContainText(state)
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
-    await expect(page.getByLabel('თქვენი სახელი')).toHaveValue(opponent === 'ანა' ? 'ბექა' : 'ანა')
   }
 })
 
 test('a long name leaves room for the points on a phone', async ({ browser }) => {
-  const { ana } = await twoPlayers(browser, {}, undefined, ['', 'მ'.repeat(20)])
+  const { ana } = await twoPlayers(browser, {}, undefined, 'მ'.repeat(14) + Date.now().toString(36).slice(-6))
   await ana.setViewportSize({ width: 360, height: 640 })
   for (const player of [0, 1]) await expect(ana.getByTestId(`score-${player}`)).toBeInViewport({ ratio: 1 })
   expect(await ana.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
 })
 
 test('both players can move on to one more game', async ({ browser }) => {
-  const { ana, beka } = await twoPlayers(browser, {}, undefined, ['ანა', 'ბექა'])
+  const { ana, beka, names } = await twoPlayers(browser)
   const first = ana.url()
   await button(ana, 'დანებება').click()
   await ana.getByRole('dialog').getByRole('button', { name: 'დანებება' }).click()
@@ -194,7 +174,7 @@ test('both players can move on to one more game', async ({ browser }) => {
   // The one who went second now begins.
   await expect(button(beka, 'გამოტოვება')).toBeEnabled()
   await expect(button(ana, 'გამოტოვება')).toBeDisabled()
-  await expect(ana.locator('.score').first()).toContainText('ბექა')
+  await expect(ana.locator('.score').first()).toContainText(names[1])
 })
 
 test('asking for another game at the same moment makes only one', async ({ browser }) => {
@@ -231,7 +211,9 @@ test('a player can report a word', async ({ browser }) => {
   expect(data).toContainEqual({ word, kind: 'missing' })
 })
 
-test('a player can turn notifications on and off', async ({ page, context }) => {
+test('a player can turn notifications on and off', async ({ browser }) => {
+  const page = await browserOf(browser, await member())
+  const context = page.context()
   await context.grantPermissions(['notifications'])
   // A test browser has no push service, so this stands in for one.
   await page.addInitScript(() => {
@@ -302,37 +284,9 @@ test('a push message becomes a notification, unless the game is in view', async 
   await browser.close()
 })
 
-test('a check against bots comes before signing in, if it is on', async ({ page }) => {
-  await page.route('https://challenges.cloudflare.com/**', (route) =>
-    route.fulfill({
-      contentType: 'text/javascript',
-      body: `window.turnstile = {
-        render: (place, options) => { setTimeout(() => options.callback('token for ' + options.sitekey)); return '1' },
-        remove() {},
-      }`,
-    }),
-  )
-  const signUp = page.waitForRequest('**/auth/v1/signup')
-  await page.goto(process.env.CHECKED_URL!)
-  await button(page, 'მოიწვიეთ მეგობარი').click()
-  expect((await signUp).postDataJSON()).toMatchObject({
-    gotrue_meta_security: { captcha_token: 'token for test-site-key' },
-  })
-  await expect(page.getByLabel('მოსაწვევი ბმული')).toBeVisible()
-  await expect(page.locator('.bot-check')).toHaveCount(0)
-})
-
-test('without the bot check’s script, signing in can be retried', async ({ page }) => {
-  await page.route('https://challenges.cloudflare.com/**', (route) => route.abort())
-  await page.goto(process.env.CHECKED_URL!)
-  await button(page, 'მოიწვიეთ მეგობარი').click()
-  await expect(page.getByRole('alert')).toHaveText('კავშირი ვერ დამყარდა. სცადეთ თავიდან.')
-  await expect(button(page, 'მოიწვიეთ მეგობარი')).toBeEnabled()
-})
-
 test('the nightly clean-up deletes only what is old', async () => {
   const player = async () => {
-    const client = connect(SUPABASE_PUBLISHABLE_KEY!)
+    const client = connect()
     return (await client.auth.signInAnonymously()).data.user!.id
   }
   const [ana, beka] = [await player(), await player()]
@@ -360,9 +314,10 @@ test('the nightly clean-up deletes only what is old', async () => {
   expect(users.sort()).toEqual([ana, beka].sort())
 })
 
-test('a third player is told the game is full', async ({ browser, page }) => {
+test('a third player is told the game is full', async ({ browser }) => {
   const { ana } = await twoPlayers(browser)
-  await accept(page, ana.url())
+  const page = await browserOf(browser, await member())
+  await page.goto(ana.url())
   await expect(page.getByText('ამ თამაშში უკვე ორი მოთამაშეა.')).toBeVisible()
 })
 
@@ -398,21 +353,24 @@ test('works without live updates, by looking now and then', async ({ browser }) 
   await expect(beka.getByTestId('score-0')).toHaveText('18', { timeout: 25_000 })
 })
 
-test('an unknown game says so', async ({ page }) => {
-  await accept(page, '/#game=00000000-0000-4000-8000-000000000000')
+test('an unknown game says so', async ({ browser }) => {
+  const page = await browserOf(browser, await member())
+  await page.goto('/#game=00000000-0000-4000-8000-000000000000')
   await expect(page.getByText('ასეთი თამაში ვერ მოიძებნა.')).toBeVisible()
   await page.getByRole('link', { name: 'მთავარი' }).click()
   await expect(button(page, 'მოიწვიეთ მეგობარი')).toBeVisible()
 })
 
-test('the game on one device is still there', async ({ page }) => {
+test('the game on one device is still there', async ({ browser }) => {
+  const page = await browserOf(browser, await member())
   await page.goto('/')
   await page.getByRole('link', { name: 'ითამაშეთ ამ მოწყობილობაზე' }).click()
   await button(page, 'ორი მოთამაშე ერთ მოწყობილობაზე').click()
   await expect(page.getByText('მოთამაშე 1-ის სვლაა')).toBeVisible()
 })
 
-test('menu and invitation have no accessibility violations', async ({ page }) => {
+test('menu and invitation have no accessibility violations', async ({ browser }) => {
+  const page = await browserOf(browser, await member())
   await page.goto('/')
   await expect(button(page, 'მოიწვიეთ მეგობარი')).toBeVisible()
   await expect(button(page, 'ლექსიკონის წყაროები')).toBeVisible()
@@ -423,9 +381,7 @@ test('menu and invitation have no accessibility violations', async ({ page }) =>
 })
 
 test('the database keeps every secret from players', async () => {
-  const [ana, stranger] = [connect(SUPABASE_PUBLISHABLE_KEY!), connect(SUPABASE_PUBLISHABLE_KEY!)]
-  await ana.auth.signInAnonymously()
-  await stranger.auth.signInAnonymously()
+  const [ana, stranger] = [(await member()).client, (await member()).client]
   const { data: game } = await ana.functions.invoke('game', { body: { action: 'create' } })
   const DENIED = '42501'
 
@@ -453,8 +409,7 @@ test('the database keeps every secret from players', async () => {
 })
 
 test('a player can start 20 games an hour, each with a word to play', async () => {
-  const player = connect(SUPABASE_PUBLISHABLE_KEY!)
-  await player.auth.signInAnonymously()
+  const player = (await member()).client
   const create = () => player.functions.invoke('game', { body: { action: 'create' } })
   const first = await Promise.all(Array.from({ length: 10 }, create))
   const second = await Promise.all(Array.from({ length: 10 }, create))

@@ -4,9 +4,9 @@ Status on 24 December 2026. How to install, run and deploy is in [README.md](REA
 
 ## In short
 
-The game is online: against the computer, for two on one device, and with friends by link. Ranked games
-with accounts are built; **the next step is to set up Google sign-in and upload them**. Before many
-people are invited, a fluent Georgian speaker should check the words and texts.
+The game is online: against the computer, with friends by link, and ranked. Everyone signs in first; only
+ranked games change the rating. Before many people are invited, a fluent Georgian speaker should check the
+words and texts.
 
 | Part | State |
 | --- | --- |
@@ -14,7 +14,7 @@ people are invited, a fluent Georgian speaker should check the words and texts.
 | Rules | Done |
 | Against the computer, and two players on one device | Done and public: [play it](https://claude.ai/artifact/VPpLdo2qF9b8CYCLFq59rE) |
 | Online play with friends | Live: [word-game-orpin-mu.vercel.app](https://word-game-orpin-mu.vercel.app) |
-| Ranked games with accounts | Built and tested, **not live** |
+| Ranked games with accounts | Live |
 | Georgian texts and the name | Drafts by Claude |
 
 ## What is built
@@ -24,18 +24,18 @@ people are invited, a fluent Georgian speaker should check the words and texts.
   when a player uses up their letters, or after 6 turns in a row without points.
 - **On one device.** Against the computer on three levels, or two players with letters hidden between
   turns. Tap, drag or keyboard; a reload keeps the game.
-- **Online.** Join by link without an account, live moves, a choice of time per turn, resigning, player
+- **Online.** Join by link, live moves, a choice of time per turn, resigning, player
   names, rematch, a list of your games that shows whose turn it is.
   The server checks each move and never sends anyone the opponent's letters.
 - **Ranked.** Google or Apple sign-in, a random opponent of similar rating, Elo ratings, the best 20
   players, deleting one's account.
 - **Around it.** Players can report missing or wrong words. Old games are deleted by themselves.
   The game can be installed on a phone like an app.
-- **Ready, but needs a key from you:** notifications when it is a player's turn, and a check against bots.
+- **Ready, but needs a key from you:** notifications when it is a player's turn.
 
 | Tests | Number | Command |
 | --- | --- | --- |
-| Rules, words, computer opponent, server | 269 | `npm test` |
+| Rules, words, computer opponent, server | 276 | `npm test` |
 | Browser, one device (desktop and phone size) | 60 | `npm run e2e` |
 | Browser, two players online (needs Docker) | 40 | `npm run e2e:online` |
 
@@ -46,10 +46,10 @@ GitHub runs them on every push, the ones for one device also in Firefox and Safa
 ### 1. Go online (steps in the README)
 
 - [x] **You:** create the Supabase project, deploy the server and put the site on Vercel
-- [ ] **You:** set up Google sign-in, then deploy the ranked games
-- [ ] **You, optional:** make the notification keys and the Turnstile keys
+- [x] **You:** set up Google sign-in and deploy the ranked games
+- [ ] **You, optional:** make the notification keys
 - [ ] **You:** play one full game between a computer and a phone, and try a notification.
-      Real push services and Turnstile could not be reached from where the tests ran.
+      Real push services could not be reached from where the tests ran.
 
 ### 2. Before inviting many people
 
@@ -60,6 +60,7 @@ GitHub runs them on every push, the ones for one device also in Firefox and Safa
 
 ### 3. Later ideas
 
+- [ ] Before the iPhone app: Apple may refuse an app that asks for an account to play the computer
 - [ ] Android app, then iPhone app (needs Apple sign-in, app notifications and a way to report names)
 - [ ] Tell cheaters who use word finders apart
 

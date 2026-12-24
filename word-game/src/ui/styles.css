@@ -590,14 +590,6 @@ dialog h3 {
   color: var(--bone);
 }
 
-.bot-check {
-  position: fixed;
-  z-index: 20;
-  bottom: 1rem;
-  left: 50%;
-  translate: -50%;
-}
-
 dialog ul {
   margin: 0 0 1.25rem;
   padding-left: 1.25rem;

@@ -34,8 +34,8 @@ export interface PushMessage {
 
 /** A request about one game. The answer is the game. */
 export type GameRequest =
-  | { action: 'create'; turnSeconds: TurnLimit; name?: string }
-  | { action: 'join'; id: string; name?: string }
+  | { action: 'create'; turnSeconds: TurnLimit }
+  | { action: 'join'; id: string }
   | { action: 'get'; id: string }
   /** `version` is the one the player saw, so a move cannot land on a changed game. */
   | { action: 'move'; id: string; version: number; move: Move }
@@ -46,7 +46,6 @@ export type GameRequest =
 export type OtherRequest =
   | { action: 'report'; word: string; kind: ReportKind }
   | { action: 'notify'; target: PushTarget }
-  /** From here on, only for players with an account. */
   | { action: 'standing' }
   | { action: 'set-name'; name: string }
   /** Repeat every few seconds while waiting. */
@@ -85,7 +84,7 @@ export interface OnlineGame {
   version: number
   /** Whether both players are in. */
   full: boolean
-  /** What the players call themselves, if they said. */
+  /** What the players call themselves; null for a seat still free. */
   names: readonly [string | null, string | null]
   /** Null in a friendly game. */
   ranked: {
@@ -115,7 +114,9 @@ export type ErrorCode =
   | 'illegal-move'
   | 'too-many-games'
   | 'too-many-reports'
-  /** Guests cannot do this. */
+  /** Guests, who have not signed in, cannot play. */
   | 'account-needed'
+  /** The player has not chosen a name yet. */
+  | 'name-needed'
   | 'name-taken'
   | 'failed'

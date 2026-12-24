@@ -53,6 +53,8 @@ export interface Store {
   /** Returns false if the player has reported too many words lately. */
   report(player: string, word: string, kind: ReportKind): Promise<boolean>
   addTarget(player: string, target: PushTarget): Promise<void>
+  /** Null until the player has chosen a name. */
+  nameOf(player: string): Promise<string | null>
   standing(player: string): Promise<Standing>
   /** Returns false if another player has the name. */
   setName(player: string, name: string): Promise<boolean>
@@ -96,6 +98,7 @@ export async function handle(input: unknown, player: string, context: Context): 
   const request = parseRequest(input)
   if (!request) return refuse(400, 'bad-request')
 
+  if (!context.hasAccount) return refuse(403, 'account-needed')
   if (request.action === 'notify') {
     await store.addTarget(player, request.target)
     return DONE
@@ -108,14 +111,16 @@ export async function handle(input: unknown, player: string, context: Context): 
     request.action === 'standing' || request.action === 'set-name' ||
     request.action === 'seek' || request.action === 'stop-seeking'
   ) {
-    return context.hasAccount ? ranked(request, player, context) : refuse(403, 'account-needed')
+    return ranked(request, player, context)
   }
   if (request.action === 'create') {
+    const name = await store.nameOf(player)
+    if (!name) return refuse(403, 'name-needed')
     const game = {
       id: context.newId(),
       playerOne: player,
       playerTwo: null,
-      session: start(request.turnSeconds, [request.name ?? null, null], context),
+      session: start(request.turnSeconds, [name, null], context),
     }
     return (await store.create(game)) ? show({ ...game, version: 0 }, 0, now()) : refuse(429, 'too-many-games')
   }
@@ -128,7 +133,9 @@ export async function handle(input: unknown, player: string, context: Context): 
   if (seat === null) {
     if (game.playerTwo !== null) return refuse(403, 'game-full')
     if (request.action !== 'join') return refuse(404, 'not-found')
-    const names = [game.session.names?.[0] ?? null, request.name ?? null] as const
+    const name = await store.nameOf(player)
+    if (!name) return refuse(403, 'name-needed')
+    const names = [game.session.names?.[0] ?? null, name] as const
     const joined = { ...game, playerTwo: player, session: { ...game.session, names } }
     if (await store.save(joined)) {
       notify(game.playerOne, { game: game.id, event: 'joined' })
@@ -178,7 +185,7 @@ async function ranked(request: RankedRequest, player: string, context: Context):
       if (!(await store.setName(player, request.name))) return refuse(409, 'name-taken')
       break
     case 'seek': {
-      if (!(await store.standing(player)).profile) return refuse(403, 'account-needed')
+      if (!(await store.nameOf(player))) return refuse(403, 'name-needed')
       const { turnSeconds } = request
       const id = context.newId()
       const match = await store.seek(player, turnSeconds, id, {
@@ -326,26 +333,27 @@ function parseRequest(input: unknown): GameRequest | OtherRequest | null {
     const turnSeconds = RANKED_LIMITS.find((limit) => limit === input.turnSeconds)
     return turnSeconds ? { action, turnSeconds } : null
   }
-  const name = parseName(input.name)
-  if (action === 'set-name') return name.name ? { action, name: name.name } : null
+  if (action === 'set-name') {
+    const name = parseName(input.name)
+    return name ? { action, name } : null
+  }
   if (action === 'create') {
     const turnSeconds = TURN_LIMITS.find((limit) => limit === (input.turnSeconds ?? null))
-    return turnSeconds === undefined ? null : { action, turnSeconds, ...name }
+    return turnSeconds === undefined ? null : { action, turnSeconds }
   }
   if (typeof id !== 'string' || !UUID.test(id)) return null
-  if (action === 'join') return { action, id, ...name }
-  if (action === 'get' || action === 'rematch') return { action, id }
+  if (action === 'join' || action === 'get' || action === 'rematch') return { action, id }
   if (action !== 'move' || typeof version !== 'number') return null
   const move = parseMove(input.move)
   return move && { action, id, version, move }
 }
 
-/** A name fit to show to someone else, or nothing: a strange one is no reason to refuse a game. */
-function parseName(input: unknown): { name?: string } {
-  if (typeof input !== 'string') return {}
+/** A name fit to show to someone else, or null. */
+function parseName(input: unknown): string | null {
+  if (typeof input !== 'string') return null
   // Control and formatting characters could garble the text around the name.
   const name = input.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim()
-  return name ? { name: [...name].slice(0, MAX_NAME_LENGTH).join('').trim() } : {}
+  return [...name].slice(0, MAX_NAME_LENGTH).join('').trim() || null
 }
 
 /**

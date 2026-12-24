@@ -59,6 +59,12 @@ export const supabaseStore = (db: SupabaseClient): Store => {
     addTarget: (player, { endpoint, keys }) =>
       call('add_push_target', { player, endpoint, p256dh: keys.p256dh, auth: keys.auth }),
 
+    async nameOf(player) {
+      const { data, error } = await db.from('profiles').select('name').eq('player', player).maybeSingle()
+      if (error) throw error
+      return (data?.name as string | undefined) ?? null
+    },
+
     async standing(player): Promise<Standing> {
       const [profile, queue, leaders] = await Promise.all([
         db.from('profiles').select('name, rating, wins, losses, draws').eq('player', player).maybeSingle(),

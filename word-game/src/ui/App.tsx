@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { createBot } from '../game/bot.ts'
 import { wordFinder } from '../game/deal.ts'
 import { onlineEnabled } from '../online/client.ts'
+import { Gate } from './Gate.tsx'
 import { LocalGame } from './LocalGame.tsx'
 import { Menu } from './Menu.tsx'
 import { Notice } from './Notice.tsx'
@@ -68,10 +69,20 @@ export function App() {
     )
   }
 
-  if (!onlineEnabled || hash === '#local') {
-    return <LocalGame isPlayable={isPlayable} canFormWord={canFormWord} bot={bot} />
-  }
-  if (hash === '#ranked') return <Ranked />
+  const local = <LocalGame isPlayable={isPlayable} canFormWord={canFormWord} bot={bot} />
+  if (!onlineEnabled) return local
   const id = /^#game=([0-9a-f-]+)$/i.exec(hash)?.[1]
-  return id ? <OnlineGame key={id} id={id} isPlayable={isPlayable} /> : <Menu />
+  return (
+    <Gate>
+      {hash === '#local' ? (
+        local
+      ) : hash === '#ranked' ? (
+        <Ranked />
+      ) : id ? (
+        <OnlineGame key={id} id={id} isPlayable={isPlayable} />
+      ) : (
+        <Menu />
+      )}
+    </Gate>
+  )
 }

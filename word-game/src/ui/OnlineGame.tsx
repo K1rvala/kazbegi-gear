@@ -4,10 +4,8 @@ import { askRematch, fetchGame, joinGame, OnlineError, sendMove, watchGame } fro
 import { GRACE_MS, type OnlineGame as Answer } from '../online/protocol.ts'
 import { Confirm } from './Confirm.tsx'
 import { Invite } from './Invite.tsx'
-import { NameField } from './NameField.tsx'
 import { Notice } from './Notice.tsx'
 import { NotifyToggle } from './NotifyToggle.tsx'
-import { loadName, saveName } from './storage.ts'
 import { Table } from './Table.tsx'
 import { describeOnlineError, text } from './text.ts'
 
@@ -24,36 +22,13 @@ interface Props {
   isPlayable: (word: string) => boolean
 }
 
-/** A game kept on the server. Someone new to online play is first asked for a name. */
-export function OnlineGame(props: Props) {
-  const [name, setName] = useState(() => loadName() ?? '')
-  const [asked, setAsked] = useState(() => loadName() !== null)
-  if (asked) return <Seat {...props} name={name} />
-  return (
-    <Notice>
-      <h2>{text.invited}</h2>
-      <form
-        className="choices"
-        onSubmit={(event) => {
-          event.preventDefault()
-          saveName(name)
-          setAsked(true)
-        }}
-      >
-        <NameField value={name} onChange={setName} />
-        <button className="button primary">{text.join}</button>
-      </form>
-    </Notice>
-  )
-}
-
 function ratingNote({ ratings, changes }: NonNullable<Answer['ranked']>, player: PlayerIndex) {
   const change = changes?.[player]
   return change === undefined ? null : text.ratingChange(ratings[player], change)
 }
 
 /** One seat in the game. */
-function Seat({ id, isPlayable, name }: Props & { name: string }) {
+export function OnlineGame({ id, isPlayable }: Props) {
   const [game, setGame] = useState<Game | null>(null)
   const [error, setError] = useState<OnlineError['code'] | null>(null)
   const [sending, setSending] = useState(false)
@@ -81,7 +56,7 @@ function Seat({ id, isPlayable, name }: Props & { name: string }) {
   useEffect(() => {
     let active = true
     let stop = () => {}
-    joinGame(id, name).then(
+    joinGame(id).then(
       (joined) => {
         if (!active) return
         show(joined)
@@ -109,7 +84,7 @@ function Seat({ id, isPlayable, name }: Props & { name: string }) {
       active = false
       stop()
     }
-  }, [id, name, attempt, show])
+  }, [id, attempt, show])
 
   // For a player who has the game open behind other tabs.
   const yourTurn = game?.full && game.view.status === 'playing' && game.view.turn === game.view.player

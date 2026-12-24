@@ -14,7 +14,8 @@ let limited = false
 let ids: string[] = []
 let told: [player: string, message: PushMessage][] = []
 let saved: unknown[] = []
-let hasAccount = false
+let hasAccount = true
+let names: Record<string, string> = {}
 let standing: Standing
 let match: Awaited<ReturnType<Store['seek']>>
 let dealt: Parameters<Store['seek']>[3]
@@ -40,6 +41,7 @@ const store: Store = {
   async addTarget(...target) {
     saved.push(target)
   },
+  nameOf: async (player) => names[player] ?? null,
   standing: async () => standing,
   async setName(player, name) {
     if (limited) return false
@@ -82,7 +84,8 @@ beforeEach(async () => {
   canFormWord = () => true
   beforeSave = () => {}
   limited = false
-  hasAccount = false
+  hasAccount = true
+  names = { ana: 'ანა', beka: 'ბექა', gio: 'გიო' }
   standing = { profile: null, leaders: [], seeking: null }
   match = {}
   ids = []
@@ -298,25 +301,24 @@ describe('time limit', () => {
 })
 
 describe('names', () => {
-  const names = async (ana: unknown, beka?: unknown) => {
+  it('come from the accounts and stay during the game', async () => {
     games.clear()
-    await game('ana', { action: 'create', name: ana })
-    return (await game('beka', { action: 'join', id: ID, name: beka })).names
-  }
-
-  it('are shown to both players and stay during the game', async () => {
-    expect(await names('ანა', 'ბექა')).toEqual(['ანა', 'ბექა'])
+    expect((await game('ana', { action: 'create' })).names).toEqual(['ანა', null])
+    expect((await game('beka', { action: 'join', id: ID })).names).toEqual(['ანა', 'ბექა'])
     expect((await game('ana', move(1, PASS))).names).toEqual(['ანა', 'ბექა'])
-    expect((await game('beka', { action: 'get', id: ID })).names).toEqual(['ანა', 'ბექა'])
   })
 
-  it('are optional', async () => {
-    expect(await names(undefined)).toEqual([null, null])
-    expect(await names('  ', 7)).toEqual([null, null])
+  it('are needed to create or join a game', async () => {
+    names = {}
+    expect(await refusal('ana', { action: 'create' })).toEqual([403, 'name-needed'])
+    games.set(ID, { ...games.get(ID)!, playerTwo: null })
+    expect(await refusal('beka', { action: 'join', id: ID })).toEqual([403, 'name-needed'])
   })
 
   it('are cleaned and cut short', async () => {
-    expect(await names(' ან\u202Eა\n  ბ ', 'ა'.repeat(50))).toEqual(['ანა ბ', 'ა'.repeat(20)])
+    await ask('ana', { action: 'set-name', name: ' ან\u202Eა\n  ბ ' })
+    await ask('ana', { action: 'set-name', name: 'ა'.repeat(50) })
+    expect(saved).toEqual([['ana', 'ანა ბ'], ['ana', 'ა'.repeat(20)]])
   })
 })
 
@@ -326,7 +328,7 @@ describe('rematch', () => {
   const REMATCH = { action: 'rematch', id: ID }
   const finish = async () => {
     games.clear()
-    await game('ana', { action: 'create', turnSeconds: 180, name: 'ანა' })
+    await game('ana', { action: 'create', turnSeconds: 180 })
     await game('beka', { action: 'join', id: ID })
     await game('ana', move(1, { type: 'resign' }))
     told = []
@@ -336,7 +338,7 @@ describe('rematch', () => {
   it('starts a new game with the seats changed and the same time limit', async () => {
     await finish()
     expect(await game('ana', REMATCH)).toMatchObject({
-      id: NEXT, version: 0, full: true, names: [null, 'ანა'],
+      id: NEXT, version: 0, full: true, names: ['ბექა', 'ანა'],
       clock: { turnSeconds: 180, remainingMs: null },
       view: { player: 1, status: 'playing', scores: [0, 0], log: [] },
     })
@@ -379,7 +381,6 @@ describe('rematch', () => {
 })
 
 describe('ranked games', () => {
-  const PROFILE = { name: 'ანა', rating: 1200, wins: 0, losses: 0, draws: 0 }
   const SEEK = { action: 'seek', turnSeconds: 180 }
   /** Turns the game at hand into a ranked one, with a minute left. */
   const rank = () => {
@@ -390,21 +391,22 @@ describe('ranked games', () => {
 
   it.each([
     { action: 'standing' }, { action: 'set-name', name: 'ანა' }, SEEK, { action: 'stop-seeking' },
-  ])('are not for guests: $action', async (input) => {
+    { action: 'create' }, { action: 'join', id: ID }, { action: 'get', id: ID }, move(1, PASS),
+    { action: 'rematch', id: ID }, { action: 'report', word: 'კაცი', kind: 'wrong' }, { action: 'delete-account' },
+  ])('and all others are not for guests: $action', async (input) => {
+    hasAccount = false
     expect(await refusal('ana', input)).toEqual([403, 'account-needed'])
   })
 
   it('need a name first', async () => {
-    hasAccount = true
-    expect(await refusal('ana', SEEK)).toEqual([403, 'account-needed'])
+    names = {}
+    expect(await refusal('ana', SEEK)).toEqual([403, 'name-needed'])
     limited = true
     expect(await refusal('ana', { action: 'set-name', name: 'ბექა' })).toEqual([409, 'name-taken'])
     expect(await refusal('ana', { action: 'set-name', name: ' ' })).toEqual([400, 'bad-request'])
   })
 
   it('wait for an opponent, then tell the one who waited longer', async () => {
-    hasAccount = true
-    standing = { ...standing, profile: PROFILE }
     ids = [ID, ID, ID]
     expect((await ask('ana', SEEK)).body).toEqual({ game: null })
     match = { game: ID, opponent: 'beka' }
@@ -417,8 +419,6 @@ describe('ranked games', () => {
   })
 
   it('are limited in number, and in the choice of time', async () => {
-    hasAccount = true
-    standing = { ...standing, profile: PROFILE }
     match = null
     expect(await refusal('ana', SEEK)).toEqual([429, 'too-many-games'])
     expect(await refusal('ana', { action: 'seek', turnSeconds: null })).toEqual([400, 'bad-request'])
