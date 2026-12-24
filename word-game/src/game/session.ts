@@ -37,6 +37,9 @@ export const newSession = (canFormWord: CanFormWord, random?: Random): Session =
   log: [],
 })
 
+/** Every word formed so far, by either player. */
+export const usedWords = (log: readonly LogEntry[]): ReadonlySet<string> => new Set(log.flatMap((entry) => entry.words))
+
 export type TurnResult = { ok: true; session: Session } | { ok: false; error: MoveError }
 
 /** Applies a move and records it. */
@@ -47,7 +50,7 @@ export function playTurn(
   isPlayable: (word: string) => boolean,
   random?: Random,
 ): TurnResult {
-  const result = applyMove(game, player, move, isPlayable, random)
+  const result = applyMove(game, player, move, isPlayable, random, usedWords(log))
   if (!result.ok) return result
   const placements = move.type === 'play' ? move.placements : []
   const entry: LogEntry = {

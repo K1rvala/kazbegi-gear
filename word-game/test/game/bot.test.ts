@@ -100,6 +100,8 @@ describe('whole games', () => {
   it.each(LEVELS)('plays only legal moves to the end on the %s level', (level) => {
     const { game, log } = match([level, level], 3)
     expect(game.status).toBe('finished')
+    const formed = log.flatMap((entry) => entry.words)
+    expect(formed).toEqual([...new Set(formed)])
     expect(log.filter((entry) => entry.type === 'play').length).toBeGreaterThan(10)
   }, 30_000)
 

@@ -20,7 +20,7 @@ words and texts.
 ## What is built
 
 - **Words.** Nouns in basic form, verbal nouns included, proper names left out.
-- **Rules.** 15x15 board, 7 letters each, dealt so that both players can form a word. Bonus squares, blanks, swapping and passing. The game ends
+- **Rules.** 15x15 board, 7 letters each, dealt so that both players can form a word. Bonus squares, blanks, swapping and passing. Each word can be formed only once per game. The game ends
   when a player uses up their letters, or after 6 turns in a row without points.
 - **On one device.** Against the computer on three levels, or two players with letters hidden between
   turns. Tap, drag or keyboard; a reload keeps the game.
@@ -35,8 +35,8 @@ words and texts.
 
 | Tests | Number | Command |
 | --- | --- | --- |
-| Rules, words, computer opponent, server | 277 | `npm test` |
-| Browser, one device (desktop and phone size) | 62 | `npm run e2e` |
+| Rules, words, computer opponent, server | 281 | `npm test` |
+| Browser, one device (desktop and phone size) | 64 | `npm run e2e` |
 | Browser, two players online (needs Docker) | 40 | `npm run e2e:online` |
 
 GitHub runs them on every push, the ones for one device also in Firefox and Safari's engine.

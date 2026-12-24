@@ -181,6 +181,13 @@ describe('moves', () => {
     expect(games.get(ID)!.version).toBe(1)
   })
 
+  it('refuses a word that either player has formed before', async () => {
+    const stored = games.get(ID)!
+    const log = [{ player: 1 as const, type: 'play' as const, words: ['კაცი'], score: 18, count: 4, squares: [] }]
+    games.set(ID, { ...stored, session: { ...stored.session, log } })
+    expect(await refusal('ana', move(1, play))).toEqual([422, 'illegal-move'])
+  })
+
   it('refuses a move made on an older version', async () => {
     await game('ana', move(1, PASS))
     expect(await refusal('beka', move(1, PASS))).toEqual([409, 'stale'])

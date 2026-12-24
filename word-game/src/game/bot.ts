@@ -1,7 +1,7 @@
 import { BOARD_SIZE, CENTRE, isBoardEmpty, type Board, type Placement } from './board.ts'
 import type { Move } from './game.ts'
 import { evaluatePlay, RACK_SIZE } from './play.ts'
-import type { SessionView } from './session.ts'
+import { usedWords, type SessionView } from './session.ts'
 import { BLANK, type Random, type Tile } from './tiles.ts'
 
 export const LEVELS = ['easy', 'medium', 'hard'] as const
@@ -28,8 +28,8 @@ export type Bot = (view: SessionView, level: Level, random?: Random) => Move
 /** Prepares a computer opponent that knows these words. */
 export function createBot(words: ReadonlySet<string>): Bot {
   const findPlays = playFinder(words)
-  return ({ board, rack, bagCount }, level, random = Math.random) => {
-    let plays = findPlays(board, rack).sort((a, b) => a.score - b.score)
+  return ({ board, rack, bagCount, log }, level, random = Math.random) => {
+    let plays = findPlays(board, rack, usedWords(log)).sort((a, b) => a.score - b.score)
     if (level === 'easy') {
       const short = plays.filter((play) => play.word.length <= EASY_LENGTH)
       if (short.length > 0) plays = short
@@ -49,7 +49,7 @@ export function playFinder(words: ReadonlySet<string>) {
   const list = [...words].map((word) => ({ word, letters: maskOf(word) }))
   const isPlayable = (word: string) => words.has(word)
 
-  return (board: Board, rack: readonly Tile[]): Play[] => {
+  return (board: Board, rack: readonly Tile[], used?: ReadonlySet<string>): Play[] => {
     const plays: Play[] = []
     const empty = isBoardEmpty(board)
     for (const across of [true, false]) {
@@ -80,7 +80,7 @@ export function playFinder(words: ReadonlySet<string>) {
               letter,
               blank,
             }))
-            const play = evaluatePlay(board, placements, isPlayable)
+            const play = evaluatePlay(board, placements, isPlayable, used)
             if (play.ok) plays.push({ word, placements, score: play.score })
           }
         }

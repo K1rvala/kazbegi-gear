@@ -85,6 +85,32 @@ describe('words formed', () => {
     expect(play(on, lay('უ', 8, 8)).words.map((w) => w.word).sort()).toEqual(['აუ', 'ბუ'])
   })
 
+  it('refuses a word used before, also when it is only made on the side', () => {
+    const used = new Set(['კი'])
+    const start = placeTiles(emptyBoard(), lay('ი', 7, 8))
+    expect(evaluatePlay(start, lay('კ', 7, 7), anyWord, used)).toEqual({
+      ok: false,
+      error: { code: 'used-words', words: ['კი'], squares: [{ row: 7, col: 7 }, { row: 7, col: 8 }] },
+    })
+    // კარ goes down; its კ makes კი with the ი.
+    expect(evaluatePlay(start, lay('კარ', 7, 7, 'down'), anyWord, used)).toMatchObject({
+      error: { code: 'used-words', words: ['კი'] },
+    })
+  })
+
+  it('refuses the same word twice in one play', () => {
+    const start = placeTiles(emptyBoard(), lay('ი', 8, 7))
+    // კი across and კი down share the new კ.
+    expect(evaluatePlay(start, lay('კი', 7, 7), anyWord)).toMatchObject({
+      error: { code: 'used-words', words: ['კი'], squares: { length: 4 } },
+    })
+  })
+
+  it('allows a longer word that contains a used one', () => {
+    const start = placeTiles(emptyBoard(), lay('კი', 7, 7))
+    expect(evaluatePlay(start, lay('ო', 7, 9), anyWord, new Set(['კი'])).ok).toBe(true)
+  })
+
   it('tells where the unknown word is, and which words are fine', () => {
     const board = placeTiles(emptyBoard(), lay('არ', 6, 8, 'down'))
     const result = evaluatePlay(board, lay('კარ', 7, 9, 'down'), (word) => word === 'კარ')

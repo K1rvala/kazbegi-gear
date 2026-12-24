@@ -81,6 +81,7 @@ export function applyMove(
   move: Move,
   isPlayable: (word: string) => boolean,
   random: Random = Math.random,
+  usedWords?: ReadonlySet<string>,
 ): MoveResult {
   if (state.status === 'finished') return { ok: false, error: { code: 'game-over' } }
   if (move.type === 'resign') return { ok: true, state: forfeit(state, player), words: [], score: 0 }
@@ -105,7 +106,7 @@ export function applyMove(
   const used = move.placements.map((p) => (p.blank ? BLANK : p.letter))
   const kept = removeTiles(rack, used)
   if (!kept) return { ok: false, error: { code: 'not-on-rack' } }
-  const play = evaluatePlay(state.board, move.placements, isPlayable)
+  const play = evaluatePlay(state.board, move.placements, isPlayable, usedWords)
   if (!play.ok) return play
   return finishTurn(state, { ...refill(kept, state.bag), board: play.board, play })
 }

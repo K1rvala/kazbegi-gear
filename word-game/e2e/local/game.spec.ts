@@ -93,6 +93,20 @@ test('marks only the word that is wrong, also on tiles already there', async ({ 
   expect(marked).toEqual(['6,8', '6,9'])
 })
 
+test('a word can be used only once in a game', async ({ page }) => {
+  await open(page, 'დოაააააა', 'დოაააააა')
+  await reveal(page)
+  await lay(page, 'დო', 7, 7)
+  await button(page, 'სვლა').click()
+  await reveal(page)
+  // დო again, down from the same დ, with an own ო below it.
+  await rackTile(page, 'ო').click()
+  await square(page, 8, 7).click()
+  await expect(status(page)).toHaveText('ამ თამაშში უკვე გამოყენებულია: დო')
+  await expect(button(page, 'სვლა')).toBeDisabled()
+  await expect(page.locator('.square.invalid')).toHaveCount(2)
+})
+
 test('explains a misplaced word', async ({ page }) => {
   await open(page)
   await reveal(page)

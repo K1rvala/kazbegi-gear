@@ -2,7 +2,7 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNod
 import type { Placement } from '../game/board.ts'
 import type { Move } from '../game/game.ts'
 import { evaluatePlay, RACK_SIZE } from '../game/play.ts'
-import type { SessionView } from '../game/session.ts'
+import { usedWords, type SessionView } from '../game/session.ts'
 import { BLANK, shuffle } from '../game/tiles.ts'
 import { onlineEnabled } from '../online/client.ts'
 import { BoardView } from './BoardView.tsx'
@@ -136,7 +136,7 @@ export function Table(props: Props) {
   }
 
   const placements = pending.map(({ row, col, letter, blank }) => ({ row, col, letter, blank }))
-  const preview = pending.length > 0 ? evaluatePlay(board, placements, isPlayable) : null
+  const preview = pending.length > 0 ? evaluatePlay(board, placements, isPlayable, usedWords(log)) : null
   const unknown = preview?.ok === false && preview.error.code === 'unknown-words' ? preview.error.words : null
   const onBoard = new Set(pending.map((p) => p.index))
   const dragged = drag && {

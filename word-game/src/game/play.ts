@@ -25,6 +25,8 @@ export type PlayError =
   | { code: 'too-short' }
   /** `squares` are those of the unknown words; `known` are the words that would be fine. */
   | { code: 'unknown-words'; words: string[]; known: string[]; squares: { row: number; col: number }[] }
+  /** Words formed earlier in the game, or twice in this play, and their squares now. */
+  | { code: 'used-words'; words: string[]; squares: { row: number; col: number }[] }
 
 export interface ScoredWord {
   word: string
@@ -41,11 +43,16 @@ const DOWN: Step = [1, 0]
 
 const fail = (error: PlayError): PlayResult => ({ ok: false, error })
 
-/** Checks a play against the board and dictionary, and scores it. Ignores racks and turns. */
+/**
+ * Checks a play against the board and dictionary, and scores it. Ignores racks and turns.
+ * `used` are the words formed earlier in the game. No word may be formed twice, not even
+ * in one play.
+ */
 export function evaluatePlay(
   board: Board,
   placements: readonly Placement[],
   isPlayable: (word: string) => boolean,
+  used: ReadonlySet<string> = new Set(),
 ): PlayResult {
   const first = placements[0]
   if (!first) return fail({ code: 'no-tiles' })
@@ -98,16 +105,22 @@ export function evaluatePlay(
   })
 
   const all = [...new Set(words.map((w) => w.word))]
+  const squaresOf = (wrong: string[]) =>
+    runs
+      .filter((_, i) => wrong.includes(words[i]!.word))
+      .flatMap((run) => run.map(([row, col]) => ({ row, col })))
   const unknown = all.filter((word) => !isPlayable(word))
   if (unknown.length > 0) {
     return fail({
       code: 'unknown-words',
       words: unknown,
       known: all.filter((word) => !unknown.includes(word)),
-      squares: runs
-        .filter((_, i) => unknown.includes(words[i]!.word))
-        .flatMap((run) => run.map(([row, col]) => ({ row, col }))),
+      squares: squaresOf(unknown),
     })
+  }
+  const repeated = all.filter((word) => used.has(word) || words.filter((w) => w.word === word).length > 1)
+  if (repeated.length > 0) {
+    return fail({ code: 'used-words', words: repeated, squares: squaresOf(repeated) })
   }
 
   const bonus = placements.length === RACK_SIZE ? FULL_RACK_BONUS : 0
