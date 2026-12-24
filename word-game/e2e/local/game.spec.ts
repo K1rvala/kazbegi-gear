@@ -385,8 +385,12 @@ test('sounds can be turned off, and stay off', async ({ page }) => {
   const tones = () => page.evaluate(() => (window as unknown as { tones: number }).tones)
   await open(page)
   await reveal(page)
-  await lay(page, 'კა', 7, 7)
-  await expect.poll(tones).toBeGreaterThan(0)
+  // A browser may need a second or two before its first sound, and what is too late stays out.
+  await expect(async () => {
+    await lay(page, 'კ', 7, 7)
+    await square(page, 7, 7).click()
+    expect(await tones()).toBeGreaterThan(0)
+  }).toPass({ timeout: 15_000 })
   await button(page, 'ხმა ჩართულია').click()
   const before = await tones()
   await lay(page, 'ც', 7, 9)
