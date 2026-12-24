@@ -4,6 +4,8 @@ const TEXT = {
   turn: 'თქვენი სვლაა',
   joined: 'მეტოქე შემოგიერთდათ',
   over: 'თამაში დასრულდა',
+  challenge: 'მეგობარმა თამაშში გამოგიწვიათ',
+  friend: 'მეგობრობას გთხოვენ',
   matched: 'მეტოქე მოიძებნა',
   rematch: 'მეტოქეს კიდევ ერთი თამაში სურს',
 }
@@ -27,13 +29,13 @@ self.addEventListener('push', (event) => {
     (async () => {
       // Someone looking at the game sees the move itself.
       const visible = (await windows()).filter((client) => client.visibilityState === 'visible')
-      if ((await Promise.all(visible.map((client) => shows(client, game)))).includes(true)) return
+      if (game && (await Promise.all(visible.map((client) => shows(client, game)))).includes(true)) return
       await self.registration.showNotification('სიტყვა სიტყვაზე', {
         body: TEXT[kind],
         lang: 'ka',
         icon: 'icon-192.png',
         // One notification per game, the latest.
-        tag: game,
+        tag: game ?? kind,
         renotify: true,
         data: { game },
       })
@@ -47,7 +49,7 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     (async () => {
       const [open] = await windows()
-      if (!open) return self.clients.openWindow(`./#game=${game}`)
+      if (!open) return self.clients.openWindow(game ? `./#game=${game}` : './#friends')
       open.postMessage({ open: game })
       await open.focus()
     })(),

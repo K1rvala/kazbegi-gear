@@ -11,7 +11,9 @@ import { Credits } from './Credits.tsx'
 import { Dialog } from './Dialog.tsx'
 import { HowTo } from './HowTo.tsx'
 import { ReportWord } from './ReportWord.tsx'
-import { ScorePanel, type ClockState } from './ScorePanel.tsx'
+import { play } from './sounds.ts'
+import { SoundToggle } from './SoundToggle.tsx'
+import { ScorePanel, type ClockState, type Speech } from './ScorePanel.tsx'
 import { describeError, text, type Names } from './text.ts'
 import { TileFace } from './TileFace.tsx'
 
@@ -48,6 +50,8 @@ interface Props {
   rematchLabel?: string | undefined
   /** Both players' ratings in a ranked game. */
   ratings?: readonly [number, number] | null
+  /** What the players have just said, or said a while ago. */
+  speech?: Speech
   /** Something to add to the result. */
   resultNote?: string | null
   /** More to offer below the rack. */
@@ -57,7 +61,7 @@ interface Props {
 /** One turn: the player's choices are held here until they become a move. */
 export function Table(props: Props) {
   const { view, names, shared, busy, problem, clock, isPlayable, onMove, onResign, onNewGame } = props
-  const { onRematch, rematchOffered, rematchLabel, ratings, resultNote, children } = props
+  const { onRematch, rematchOffered, rematchLabel, ratings, resultNote, speech, children } = props
   const { rack, board, log } = view
   const last = log.at(-1)
   const finished = view.status === 'finished'
@@ -75,12 +79,14 @@ export function Table(props: Props) {
   const [drag, setDrag] = useState<{ index: number; x: number; y: number } | null>(null)
   const justDragged = useRef(false)
 
-  const put = (tile: Pending) =>
+  const put = (tile: Pending) => {
+    play('place')
     // Moving a tile, or covering another pending one, sends the old one back.
     setPending((all) => [
       ...all.filter((p) => p.index !== tile.index && !(p.row === tile.row && p.col === tile.col)),
       tile,
     ])
+  }
 
   const place = (index: number, row: number, col: number) => {
     if (board[row]![col]) return
@@ -166,6 +172,7 @@ export function Table(props: Props) {
         names={names}
         clock={clock}
         ratings={ratings}
+        speech={speech}
         onResign={onResign}
         onNewGame={onNewGame}
       />
@@ -295,6 +302,7 @@ export function Table(props: Props) {
           {children}
           {onlineEnabled && <ReportWord suggestion={unknown?.[0]} isPlayable={isPlayable} />}
           <HowTo />
+          <SoundToggle />
           <Credits />
         </footer>
       </section>

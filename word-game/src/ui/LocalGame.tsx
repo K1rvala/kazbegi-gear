@@ -4,6 +4,7 @@ import type { CanFormWord } from '../game/deal.ts'
 import type { Move } from '../game/game.ts'
 import { newSession, playTurn, viewFor } from '../game/session.ts'
 import { onlineEnabled } from '../online/client.ts'
+import { Celebration } from './Celebration.tsx'
 import { Confirm } from './Confirm.tsx'
 import { Credits } from './Credits.tsx'
 import { Dialog } from './Dialog.tsx'
@@ -76,6 +77,7 @@ export function LocalGame({ isPlayable, canFormWord, bot }: Props) {
 
   return (
     <>
+      <Celebration key={gameNumber} view={viewFor(session, player)} me={computer ? 0 : null} />
       <Table
         // A new key each turn drops the last player's selection and hides the rack.
         key={`${gameNumber}-${log.length}`}

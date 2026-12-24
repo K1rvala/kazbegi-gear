@@ -90,7 +90,7 @@ Add good ones to `data/allow.txt` and bad ones to `data/block.txt`, then run `np
   and they then ask the function for their view. They also look every 20 seconds, in case that fails.
 - Whoever creates a game picks the time for one turn. Running out of it loses the game. The clock
   starts with the third turn, as the players may not know yet that the game has begun. The server
-  checks it whenever someone asks for the game, so no scheduled job is needed.
+  checks it whenever someone asks for the game, and a scheduled job ends the rest.
 - The invitation link gives the free seat to whoever accepts it first.
 - A rematch is a new game with the seats changed. Its id is saved in the finished game first, so two
   players who ask at the same moment get the same one.
@@ -101,6 +101,11 @@ Add good ones to `data/allow.txt` and bad ones to `data/block.txt`, then run `np
   and 20 more for each second that either has waited. Ratings start at 1200 and follow the Elo formula,
   with K = 40 for the first 20 games and 20 after that. `save_game` changes them together with the last
   move, so a game cannot count twice. The clock runs from the first turn, and there is no rematch.
+- A job in the database looks every minute for games whose time has run out and ends them, so nobody has
+  to open them. It sends no notification.
+- What players say to each other is one of the phrases in `MESSAGES`, in `src/online/protocol.ts`; the
+  server takes nothing else. Only each player's latest one is kept.
+- `statistics` counts games against people when they end, as the games themselves are deleted later.
 - Deleting an account gives up its unfinished ranked games, then deletes the player and their games.
 
 ## How the computer plays

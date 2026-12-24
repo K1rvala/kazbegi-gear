@@ -350,6 +350,52 @@ test('a new game against the computer remembers the level', async ({ page }) => 
   expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([])
 })
 
+test('winning is celebrated, but only when it happens', async ({ page }) => {
+  await open(page, 'კაცი', 'ჟბ', { bag: [] }, 'easy')
+  await lay(page, 'კაცი', 7, 7)
+  await button(page, 'სვლა').click()
+  await expect(page.getByTestId('party')).toBeAttached()
+  // Something else on the screen must not stop it.
+  await button(page, 'როგორ ვითამაშოთ').click()
+  await button(page, 'დახურვა').click()
+  await expect(page.getByTestId('party')).toBeAttached()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'თქვენ გაიმარჯვეთ' })).toBeVisible()
+  await expect(page.getByTestId('party')).toHaveCount(0)
+})
+
+test('losing is not celebrated', async ({ page }) => {
+  await open(page, undefined, undefined, {}, 'easy')
+  await button(page, 'დანებება').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'დანებება' }).click()
+  await expect(page.getByRole('heading', { name: 'კომპიუტერმა გაიმარჯვა' })).toBeVisible()
+  await expect(page.getByTestId('party')).toHaveCount(0)
+})
+
+test('sounds can be turned off, and stay off', async ({ page }) => {
+  await page.addInitScript(() => {
+    const counts = window as unknown as { tones: number }
+    counts.tones = 0
+    const start = OscillatorNode.prototype.start
+    OscillatorNode.prototype.start = function (...when) {
+      counts.tones++
+      return start.apply(this, when)
+    }
+  })
+  const tones = () => page.evaluate(() => (window as unknown as { tones: number }).tones)
+  await open(page)
+  await reveal(page)
+  await lay(page, 'კა', 7, 7)
+  await expect.poll(tones).toBeGreaterThan(0)
+  await button(page, 'ხმა ჩართულია').click()
+  const before = await tones()
+  await lay(page, 'ც', 7, 9)
+  expect(await tones()).toBe(before)
+  await page.reload()
+  await reveal(page)
+  await expect(button(page, 'ხმა გამორთულია')).toBeVisible()
+})
+
 test('the start screen fits and has no accessibility violations', async ({ page }) => {
   await page.goto('/')
   await expect(button(page, 'ითამაშეთ კომპიუტერთან')).toBeVisible()

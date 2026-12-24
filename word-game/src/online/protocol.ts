@@ -26,10 +26,15 @@ export interface PushTarget {
   keys: { p256dh: string; auth: string }
 }
 
+/** All that players can say to each other, so that nobody needs to watch over it. */
+export const MESSAGES = ['hello', 'luck', 'nice', 'wow', 'thanks', 'oops', 'thinking', 'gg'] as const
+export type Message = (typeof MESSAGES)[number]
+
 /** What a notification tells the player. Their browser turns it into text. */
 export interface PushMessage {
-  game: string
-  event: 'turn' | 'joined' | 'over' | 'rematch' | 'matched'
+  /** Missing if it is not about a game. */
+  game?: string
+  event: 'turn' | 'joined' | 'over' | 'rematch' | 'matched' | 'challenge' | 'friend'
 }
 
 /** A request about one game. The answer is the game. */
@@ -41,6 +46,9 @@ export type GameRequest =
   | { action: 'move'; id: string; version: number; move: Move }
   /** Starts another game between the players of a finished one, or opens it if it exists. */
   | { action: 'rematch'; id: string }
+  | { action: 'say'; id: string; message: Message }
+  /** Starts a game with a friend. */
+  | { action: 'challenge'; name: string; turnSeconds: TurnLimit }
 
 /** A request about anything else. The answer is in `Answer`. */
 export type OtherRequest =
@@ -51,6 +59,11 @@ export type OtherRequest =
   /** Repeat every few seconds while waiting. */
   | { action: 'seek'; turnSeconds: RankedLimit }
   | { action: 'stop-seeking' }
+  | { action: 'friends' }
+  /** Asks someone to be friends, or accepts if they have asked. */
+  | { action: 'add-friend'; name: string }
+  /** Also turns down a request, or takes one back. */
+  | { action: 'remove-friend'; name: string }
   | { action: 'delete-account' }
 
 export interface Profile {
@@ -61,6 +74,25 @@ export interface Profile {
   draws: number
 }
 
+/** All games against people, friendly ones too. */
+export interface Statistics {
+  games: number
+  wins: number
+  streak: number
+  bestStreak: number
+  bestScore: number
+  /** The words of the best move; null if the player never made one. */
+  bestMove: string | null
+  bestMovePoints: number
+}
+
+export interface Friend {
+  name: string
+  rating: number
+  /** `asked`: by this player. `asks`: this player should answer. */
+  state: 'friend' | 'asked' | 'asks'
+}
+
 /** A player's place among the others. */
 export interface Standing {
   /** Null until the player has chosen a name. */
@@ -68,6 +100,9 @@ export interface Standing {
   leaders: { place: number; name: string; rating: number; me: boolean }[]
   /** What the player is waiting for, if anything. */
   seeking: RankedLimit | null
+  statistics: Statistics | null
+  /** How many players ask to be friends. */
+  requests: number
 }
 
 export type Answer<R extends GameRequest | OtherRequest> = R extends GameRequest
@@ -76,7 +111,14 @@ export type Answer<R extends GameRequest | OtherRequest> = R extends GameRequest
     ? Standing
     : R extends { action: 'seek' }
       ? { game: string | null }
-      : { done: true }
+      : R extends { action: 'friends' | 'add-friend' | 'remove-friend' }
+        ? { friends: Friend[] }
+        : { done: true }
+
+export interface Said {
+  message: Message
+  at: number
+}
 
 export interface OnlineGame {
   id: string
@@ -93,6 +135,8 @@ export interface OnlineGame {
     /** Points won or lost, once the game is over. */
     changes: readonly [number, number] | null
   } | null
+  /** What each player said last, until the other one has moved. `at` is in milliseconds. */
+  said: readonly [Said | null, Said | null]
   /** The next game between the same players, once one of them has asked for it. */
   next: string | null
   /** Null without a time limit. */
@@ -119,4 +163,5 @@ export type ErrorCode =
   /** The player has not chosen a name yet. */
   | 'name-needed'
   | 'name-taken'
+  | 'no-such-player'
   | 'failed'

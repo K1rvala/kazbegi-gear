@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Move, PlayerIndex } from '../game/game.ts'
-import { askRematch, fetchGame, joinGame, OnlineError, sendMove, watchGame } from '../online/client.ts'
-import { GRACE_MS, type OnlineGame as Answer } from '../online/protocol.ts'
+import { askRematch, fetchGame, joinGame, say, OnlineError, sendMove, watchGame } from '../online/client.ts'
+import { GRACE_MS, type Message, type OnlineGame as Answer } from '../online/protocol.ts'
+import { Celebration } from './Celebration.tsx'
 import { Confirm } from './Confirm.tsx'
+import { Befriend } from './Friends.tsx'
 import { Invite } from './Invite.tsx'
+import { Say, useFresh } from './Messages.tsx'
 import { Notice } from './Notice.tsx'
 import { NotifyToggle } from './NotifyToggle.tsx'
 import { Table } from './Table.tsx'
@@ -86,6 +89,8 @@ export function OnlineGame({ id, isPlayable }: Props) {
     }
   }, [id, attempt, show])
 
+  const fresh = useFresh(game?.said, game?.view.player ?? 0)
+
   // For a player who has the game open behind other tabs.
   const yourTurn = game?.full && game.view.status === 'playing' && game.view.turn === game.view.player
   useEffect(() => {
@@ -150,14 +155,20 @@ export function OnlineGame({ id, isPlayable }: Props) {
   }
 
   const { player } = game.view
-  const names = text.onlineNames(player, game.names[player === 0 ? 1 : 0])
+  const opponent = game.names[player === 0 ? 1 : 0]
+  const names = text.onlineNames(player, opponent)
+  const speak = (message: Message) => {
+    say(id, message).then(show, (e: unknown) => setError(codeOf(e)))
+  }
   return (
     <>
+      <Celebration view={game.view} me={player} />
       <Table
         key={game.view.log.length}
         view={game.view}
         names={names}
         clock={game.clock && { turnSeconds: game.clock.turnSeconds, endsAt }}
+        speech={game.said.map((s, i) => s && { message: s.message, fresh: fresh[i as PlayerIndex] })}
         isPlayable={isPlayable}
         busy={sending}
         problem={error && describeOnlineError(error)}
@@ -172,6 +183,8 @@ export function OnlineGame({ id, isPlayable }: Props) {
             }
           : { onRematch: () => void rematch(), rematchOffered: game.next !== null })}
       >
+        <Say onSay={speak} />
+        {opponent && <Befriend name={opponent} />}
         <NotifyToggle />
       </Table>
       {/* Not inside the table, which starts afresh when the opponent moves. */}

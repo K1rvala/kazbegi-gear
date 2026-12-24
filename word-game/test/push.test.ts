@@ -69,6 +69,15 @@ describe('web push', () => {
     expect(request.headers.get('Topic')).toMatch(/^[\w-]{1,32}$/)
   })
 
+  it('can be about something other than a game', async () => {
+    let topic: string | null = null
+    await push(target, { event: 'friend' }, keys, async (_url, init) => {
+      topic = new Headers(init?.headers).get('Topic')
+      return new Response(null, { status: 201 })
+    })
+    expect(topic).toBe('friend')
+  })
+
   it.each([[201, true], [404, false], [410, false]])('after %i keeps the browser: %s', async (status, kept) => {
     expect(await push(target, message, keys, answer(status))).toBe(kept)
   })

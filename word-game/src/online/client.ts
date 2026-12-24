@@ -4,6 +4,7 @@ import type {
   Answer,
   ErrorCode,
   GameRequest,
+  Message,
   OnlineGame,
   OtherRequest,
   PushTarget,
@@ -84,6 +85,13 @@ export const askRematch = (id: string) =>
     if (error instanceof OnlineError && error.code === 'stale') return request({ action: 'rematch', id })
     throw error
   })
+
+export const say = (id: string, message: Message) => request({ action: 'say', id, message })
+export const loadFriends = () => request({ action: 'friends' })
+export const addFriend = (name: string) => request({ action: 'add-friend', name })
+export const removeFriend = (name: string) => request({ action: 'remove-friend', name })
+export const challenge = (name: string, turnSeconds: TurnLimit) =>
+  request({ action: 'challenge', name, turnSeconds })
 
 export const reportWord = (word: string, kind: ReportKind) => request({ action: 'report', word, kind })
 export const saveTarget = (target: PushTarget) => request({ action: 'notify', target })

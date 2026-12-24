@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
 import { loadStanding } from '../online/account.ts'
-import { createGame, OnlineError, recentGames, type GameSummary } from '../online/client.ts'
-import { TURN_LIMITS, type Standing, type TurnLimit } from '../online/protocol.ts'
+import { recentGames, type GameSummary } from '../online/client.ts'
+import type { Standing } from '../online/protocol.ts'
 import { Avatar } from './Avatar.tsx'
 import { Credits } from './Credits.tsx'
-import { Dialog } from './Dialog.tsx'
 import { HowTo } from './HowTo.tsx'
 import { Notice } from './Notice.tsx'
+import { SoundToggle } from './SoundToggle.tsx'
 import { NotifyToggle } from './NotifyToggle.tsx'
-import { Radios } from './Radios.tsx'
-import { describeOnlineError, text } from './text.ts'
+import { text } from './text.ts'
 
 // Some browsers lack Georgian; German writes dates the same way in digits.
 const formatDate = new Intl.DateTimeFormat(['ka', 'de'], { dateStyle: 'short', timeStyle: 'short' })
@@ -18,7 +17,6 @@ const formatDate = new Intl.DateTimeFormat(['ka', 'de'], { dateStyle: 'short', t
 export function Menu() {
   const [recent, setRecent] = useState<GameSummary[]>([])
   const [standing, setStanding] = useState<Standing | null>(null)
-  const [inviting, setInviting] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -50,9 +48,10 @@ export function Menu() {
           <small>{text.rankedNote}</small>
         </a>
         <div className="pair">
-          <button className="button" onClick={() => setInviting(true)}>
+          <a className="button" href="#friends">
             {text.withFriend}
-          </button>
+            {Boolean(standing?.requests) && <span className="badge">{text.requestCount(standing!.requests)}</span>}
+          </a>
           <a className="button" href="#local">
             {text.withComputer}
           </a>
@@ -81,45 +80,9 @@ export function Menu() {
       <NotifyToggle />
       <div className="extras">
         <HowTo />
+        <SoundToggle />
         <Credits />
       </div>
-      {inviting && <InviteFriend onClose={() => setInviting(false)} />}
     </Notice>
-  )
-}
-
-function InviteFriend({ onClose }: { onClose: () => void }) {
-  const [turnSeconds, setTurnSeconds] = useState<TurnLimit>(86_400)
-  const [creating, setCreating] = useState(false)
-  const [error, setError] = useState<OnlineError['code'] | null>(null)
-  const create = async () => {
-    setCreating(true)
-    setError(null)
-    try {
-      location.hash = `game=${(await createGame(turnSeconds)).id}`
-    } catch (e) {
-      setError(e instanceof OnlineError ? e.code : 'offline')
-      setCreating(false)
-    }
-  }
-  return (
-    <Dialog title={text.withFriend} onClose={onClose}>
-      <Radios
-        legend={text.turnLimit}
-        options={TURN_LIMITS}
-        value={turnSeconds}
-        label={text.turnLimitOf}
-        onChange={setTurnSeconds}
-      />
-      {error && <p role="alert">{describeOnlineError(error)}</p>}
-      <div className="actions">
-        <button className="button primary" disabled={creating} onClick={() => void create()}>
-          {creating ? text.connecting : text.playFriend}
-        </button>
-        <button className="button" onClick={onClose}>
-          {text.cancel}
-        </button>
-      </div>
-    </Dialog>
   )
 }

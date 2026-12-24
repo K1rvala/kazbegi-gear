@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { createBot } from '../game/bot.ts'
 import { wordFinder } from '../game/deal.ts'
 import { onlineEnabled } from '../online/client.ts'
+import { Friends } from './Friends.tsx'
 import { Gate } from './Gate.tsx'
 import { LocalGame } from './LocalGame.tsx'
 import { Menu } from './Menu.tsx'
@@ -78,6 +79,8 @@ export function App() {
         local
       ) : hash === '#ranked' ? (
         <Ranked />
+      ) : hash === '#friends' ? (
+        <Friends />
       ) : id ? (
         <OnlineGame key={id} id={id} isPlayable={isPlayable} />
       ) : (

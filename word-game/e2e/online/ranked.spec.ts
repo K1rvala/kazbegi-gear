@@ -21,6 +21,11 @@ const seek = (client: SupabaseClient, turnSeconds = 180) => ask(client, { action
 const profile = async (id: string) =>
   (await admin.from('profiles').select('rating, wins, losses, draws').eq('player', id).maybeSingle()).data
 
+// A page left open would go on looking for an opponent, and find the next test's.
+test.afterEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((context) => context.close()))
+})
+
 test.beforeEach(async () => {
   await admin.from('match_queue').delete().gte('turn_seconds', 0)
 })

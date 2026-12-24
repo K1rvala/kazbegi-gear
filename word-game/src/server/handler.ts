@@ -7,11 +7,14 @@ import { isLetter, type Random } from '../game/tiles.ts'
 import {
   GRACE_MS,
   MAX_NAME_LENGTH,
+  MESSAGES,
   RANKED_LIMITS,
   TURN_LIMITS,
   UNTIMED_TURNS,
   type ErrorCode,
+  type Friend,
   type GameRequest,
+  type Message,
   type OnlineGame,
   type OtherRequest,
   type PushMessage,
@@ -39,6 +42,7 @@ export interface StoredGame {
   session: OnlineSession
   /** Points won or lost in a finished ranked game. */
   ratingChanges?: readonly [number, number] | null
+  said?: OnlineGame['said']
 }
 
 export interface Store {
@@ -46,7 +50,7 @@ export interface Store {
    * Returns the new game's id, or null if `playerOne` has started too many games lately.
    * If a game with that id exists already, it stays as it is.
    */
-  create(game: Omit<StoredGame, 'version'>): Promise<string | null>
+  create(game: Pick<StoredGame, 'id' | 'playerOne' | 'playerTwo' | 'session'>): Promise<string | null>
   load(id: string): Promise<StoredGame | null>
   /** Saves over `game.version`. Returns false, saving nothing, if that is no longer the latest. */
   save(game: StoredGame): Promise<boolean>
@@ -66,6 +70,14 @@ export interface Store {
     player: string, turnSeconds: RankedLimit, newId: string, session: OnlineSession,
   ): Promise<{ game?: string; opponent?: string } | null>
   stopSeeking(player: string): Promise<void>
+  /** Does nothing if the player has only just said something. */
+  say(id: string, seat: PlayerIndex, message: Message): Promise<void>
+  friends(player: string): Promise<Friend[]>
+  /** Returns the friend's id, and whether this is news to them. Null if there is no such player. */
+  addFriend(player: string, name: string): Promise<{ player: string; news: boolean } | null>
+  removeFriend(player: string, name: string): Promise<void>
+  /** The id of a friend who has accepted, or null. */
+  friendId(player: string, name: string): Promise<string | null>
   /** Ids of the player's unfinished ranked games. */
   openRanked(player: string): Promise<string[]>
   deleteAccount(player: string): Promise<void>
@@ -86,7 +98,7 @@ export interface Context {
 }
 
 export type Reply =
-  | { status: 200; body: OnlineGame | Standing | { game: string | null } | { done: true } }
+  | { status: 200; body: OnlineGame | Standing | { game: string | null } | { friends: Friend[] } | { done: true } }
   | { status: number; body: { error: ErrorCode } }
 
 const DONE: Reply = { status: 200, body: { done: true } }
@@ -112,6 +124,30 @@ export async function handle(input: unknown, player: string, context: Context): 
     request.action === 'seek' || request.action === 'stop-seeking'
   ) {
     return ranked(request, player, context)
+  }
+  if (request.action === 'friends' || request.action === 'add-friend' || request.action === 'remove-friend') {
+    if (request.action === 'remove-friend') await store.removeFriend(player, request.name)
+    if (request.action === 'add-friend') {
+      if (!(await store.nameOf(player))) return refuse(403, 'name-needed')
+      const added = await store.addFriend(player, request.name)
+      if (!added) return refuse(404, 'no-such-player')
+      if (added.news) notify(added.player, { event: 'friend' })
+    }
+    return { status: 200, body: { friends: await store.friends(player) } }
+  }
+  if (request.action === 'challenge') {
+    const [name, friend] = await Promise.all([store.nameOf(player), store.friendId(player, request.name)])
+    if (!name) return refuse(403, 'name-needed')
+    if (!friend) return refuse(404, 'no-such-player')
+    const game = {
+      id: context.newId(),
+      playerOne: player,
+      playerTwo: friend,
+      session: start(request.turnSeconds, [name, await store.nameOf(friend)], context),
+    }
+    if (!(await store.create(game))) return refuse(429, 'too-many-games')
+    notify(friend, { game: game.id, event: 'challenge' })
+    return show({ ...game, version: 0 }, 0, now())
   }
   if (request.action === 'create') {
     const name = await store.nameOf(player)
@@ -146,6 +182,10 @@ export async function handle(input: unknown, player: string, context: Context): 
   }
 
   if (request.action === 'rematch') return rematch(game, player, context)
+  if (request.action === 'say') {
+    await store.say(game.id, seat, request.message)
+    return show((await store.load(game.id)) ?? game, seat, now())
+  }
   if (request.action !== 'move') return show(game, seat, now())
   const playing = game.session.game.status === 'playing'
   // A player who resigns does so whatever the opponent has just played.
@@ -162,7 +202,10 @@ export async function handle(input: unknown, player: string, context: Context): 
   }
   // Saving the end of a ranked game has also worked out the new ratings.
   const rated = over && next.session.ratings ? await store.load(game.id) : null
-  return show(rated ?? saved(next), seat, now())
+  // The player has seen what the opponent said, unless it is the end.
+  const said = [game.said?.[0] ?? null, game.said?.[1] ?? null] satisfies OnlineGame['said']
+  if (!over) said[seat === 0 ? 1 : 0] = null
+  return show(rated ?? { ...saved(next), said }, seat, now())
 }
 
 function start(turnSeconds: number | null, names: OnlineGame['names'], context: Context): OnlineSession {
@@ -295,6 +338,7 @@ const show = (game: StoredGame, seat: PlayerIndex, now: number): Reply => ({
     ranked: game.session.ratings
       ? { ratings: game.session.ratings, changes: game.ratingChanges ?? null }
       : null,
+    said: game.said ?? [null, null],
     next: game.session.next ?? null,
     clock: clockFor(game.session.clock, now),
     view: viewFor(game.session, seat),
@@ -328,21 +372,32 @@ function parseRequest(input: unknown): GameRequest | OtherRequest | null {
     const target = parseTarget(input.target)
     return target && { action, target }
   }
-  if (action === 'standing' || action === 'stop-seeking' || action === 'delete-account') return { action }
+  if (
+    action === 'standing' || action === 'stop-seeking' || action === 'delete-account' || action === 'friends'
+  ) {
+    return { action }
+  }
   if (action === 'seek') {
     const turnSeconds = RANKED_LIMITS.find((limit) => limit === input.turnSeconds)
     return turnSeconds ? { action, turnSeconds } : null
   }
-  if (action === 'set-name') {
+  if (action === 'set-name' || action === 'add-friend' || action === 'remove-friend') {
     const name = parseName(input.name)
     return name ? { action, name } : null
   }
-  if (action === 'create') {
+  if (action === 'create' || action === 'challenge') {
     const turnSeconds = TURN_LIMITS.find((limit) => limit === (input.turnSeconds ?? null))
-    return turnSeconds === undefined ? null : { action, turnSeconds }
+    if (turnSeconds === undefined) return null
+    if (action === 'create') return { action, turnSeconds }
+    const name = parseName(input.name)
+    return name ? { action, name, turnSeconds } : null
   }
   if (typeof id !== 'string' || !UUID.test(id)) return null
   if (action === 'join' || action === 'get' || action === 'rematch') return { action, id }
+  if (action === 'say') {
+    const message = MESSAGES.find((known) => known === input.message)
+    return message ? { action, id, message } : null
+  }
   if (action !== 'move' || typeof version !== 'number') return null
   const move = parseMove(input.move)
   return move && { action, id, version, move }

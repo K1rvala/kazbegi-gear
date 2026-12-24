@@ -100,7 +100,7 @@ export async function push(
       'Content-Type': 'application/octet-stream',
       TTL: String(DAY),
       // A newer message about the same game replaces one not delivered yet.
-      Topic: message.game.replaceAll('-', ''),
+      Topic: message.game?.replaceAll('-', '') ?? message.event,
     },
     body: await encrypt(JSON.stringify(message), target.keys),
     // A push service has no reason to send us elsewhere.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { deleteAccount, loadStanding, seek, signOut, stopSeeking } from '../online/account.ts'
 import { OnlineError } from '../online/client.ts'
-import { RANKED_LIMITS, type RankedLimit, type Standing } from '../online/protocol.ts'
+import { RANKED_LIMITS, type RankedLimit, type Standing, type Statistics } from '../online/protocol.ts'
 import { Avatar } from './Avatar.tsx'
 import { Confirm } from './Confirm.tsx'
 import { Notice } from './Notice.tsx'
@@ -62,6 +62,7 @@ export function Ranked() {
     <Notice>
       <Search standing={standing} onStanding={setStanding} onProblem={setProblem} onFail={fail} />
       {problem && <p role="alert">{problem}</p>}
+      {standing.statistics && <Numbers statistics={standing.statistics} />}
       <Leaders leaders={standing.leaders} />
       <NotifyToggle />
       <AccountLinks onFail={fail} />
@@ -165,6 +166,31 @@ function Search({ standing, onStanding, onProblem, onFail }: SearchProps) {
         )}
       </div>
     </>
+  )
+}
+
+function Numbers({ statistics: s }: { statistics: Statistics }) {
+  const rows = [
+    [text.gamesPlayed, s.games],
+    [text.gamesWon, `${s.wins} (${Math.round((100 * s.wins) / s.games)}%)`],
+    [text.streak, s.streak],
+    [text.bestStreak, s.bestStreak],
+    [text.bestScore, s.bestScore],
+    [text.bestMove, s.bestMove ? `${s.bestMove} · ${s.bestMovePoints}` : '–'],
+  ] as const
+  return (
+    <section className="numbers">
+      <h2>{text.statistics}</h2>
+      <dl>
+        {rows.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="small">{text.statisticsNote}</p>
+    </section>
   )
 }
 

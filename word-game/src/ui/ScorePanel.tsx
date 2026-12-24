@@ -1,5 +1,6 @@
 import type { SessionView } from '../game/session.ts'
 import { onlineEnabled } from '../online/client.ts'
+import type { Message } from '../online/protocol.ts'
 import { Avatar } from './Avatar.tsx'
 import { Clock } from './Clock.tsx'
 import { describeMove, text, type Names } from './text.ts'
@@ -10,16 +11,20 @@ export interface ClockState {
   endsAt: number | null
 }
 
+/** For each player: the message, and whether to show it in full or only as a mark. */
+export type Speech = readonly ({ message: Message; fresh: boolean } | null)[]
+
 interface Props {
   view: SessionView
   names: Names
   clock?: ClockState | null | undefined
   ratings?: readonly [number, number] | null | undefined
+  speech?: Speech | undefined
   onResign: () => void
   onNewGame?: (() => void) | undefined
 }
 
-export function ScorePanel({ view, names, clock, ratings, onResign, onNewGame }: Props) {
+export function ScorePanel({ view, names, clock, ratings, speech, onResign, onNewGame }: Props) {
   const { log } = view
   const playing = view.status === 'playing'
   return (
@@ -52,6 +57,12 @@ export function ScorePanel({ view, names, clock, ratings, onResign, onNewGame }:
             className={playing && view.turn === player ? 'score current' : 'score'}
           >
             <Avatar name={names.player(player)} colour={player} />
+            {speech?.[player] && (
+              <span className={speech[player].fresh ? 'said fresh' : 'said'} role="status">
+                <span aria-hidden>{text.messages[speech[player].message][0]}</span>
+                <span className="words">{text.messages[speech[player].message][1]}</span>
+              </span>
+            )}
             <span className="name">
               {names.player(player)}
               {ratings && <small> {ratings[player]}</small>}

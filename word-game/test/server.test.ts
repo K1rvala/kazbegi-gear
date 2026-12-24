@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { wordFinder, type CanFormWord } from '../src/game/deal.ts'
 import { newGame, type GameState } from '../src/game/game.ts'
-import type { OnlineGame, PushMessage, Standing } from '../src/online/protocol.ts'
+import type { Friend, OnlineGame, PushMessage, Standing } from '../src/online/protocol.ts'
 import { handle, type Context, type Store, type StoredGame } from '../src/server/handler.ts'
 import { lay, seeded } from './game/helpers.ts'
 
+type Said = OnlineGame['said'][0]
 const ID = '00000000-0000-4000-8000-000000000001'
 const games = new Map<string, StoredGame>()
 let beforeSave = () => {}
@@ -17,6 +18,7 @@ let saved: unknown[] = []
 let hasAccount = true
 let names: Record<string, string> = {}
 let standing: Standing
+let friends: Friend[] = []
 let match: Awaited<ReturnType<Store['seek']>>
 let dealt: Parameters<Store['seek']>[3]
 
@@ -55,6 +57,21 @@ const store: Store = {
   async stopSeeking(player) {
     saved.push(['stop', player])
   },
+  async say(id, seat, message) {
+    const old = games.get(id)!
+    const said = [old.said?.[0] ?? null, old.said?.[1] ?? null] as [Said, Said]
+    said[seat] = { message, at: time }
+    games.set(id, { ...old, said })
+  },
+  friends: async () => friends,
+  addFriend: async (player, name) => {
+    const friend = Object.keys(names).find((id) => names[id] === name)
+    if (!friend) return null
+    saved.push(['add', player, friend])
+    return { player: friend, news: !limited }
+  },
+  removeFriend: async (player, name) => void saved.push(['remove', player, name]),
+  friendId: async (_player, name) => (friends.some((f) => f.name === name && f.state === 'friend') ? 'beka' : null),
   openRanked: async () => [ID],
   async deleteAccount(player) {
     saved.push(['delete', player])
@@ -86,7 +103,8 @@ beforeEach(async () => {
   limited = false
   hasAccount = true
   names = { ana: 'ანა', beka: 'ბექა', gio: 'გიო' }
-  standing = { profile: null, leaders: [], seeking: null }
+  standing = { profile: null, leaders: [], seeking: null, statistics: null, requests: 0 }
+  friends = []
   match = {}
   ids = []
   saved = []
@@ -399,7 +417,8 @@ describe('ranked games', () => {
   it.each([
     { action: 'standing' }, { action: 'set-name', name: 'ანა' }, SEEK, { action: 'stop-seeking' },
     { action: 'create' }, { action: 'join', id: ID }, { action: 'get', id: ID }, move(1, PASS),
-    { action: 'rematch', id: ID }, { action: 'report', word: 'კაცი', kind: 'wrong' }, { action: 'delete-account' },
+    { action: 'rematch', id: ID }, { action: 'say', id: ID, message: 'nice' }, { action: 'friends' },
+    { action: 'add-friend', name: 'ბექა' }, { action: 'challenge', name: 'ბექა' }, { action: 'report', word: 'კაცი', kind: 'wrong' }, { action: 'delete-account' },
   ])('and all others are not for guests: $action', async (input) => {
     hasAccount = false
     expect(await refusal('ana', input)).toEqual([403, 'account-needed'])
@@ -517,6 +536,57 @@ describe('notifications', () => {
     ['a short key', { endpoint: 'https://fcm.googleapis.com/', keys: { ...keys, auth: 'a' } }],
   ])('refuse %s', async (_name, target) => {
     expect(await refusal('ana', { action: 'notify', target })).toEqual([400, 'bad-request'])
+  })
+})
+
+describe('messages', () => {
+  const nice = { action: 'say', id: ID, message: 'nice' }
+  it('are shown to both players, also when it is not one’s turn', async () => {
+    const said = [null, { message: 'nice', at: time }]
+    expect((await game('beka', nice)).said).toEqual(said)
+    expect(await game('ana', { action: 'get', id: ID })).toMatchObject({ said, version: 1 })
+  })
+
+  it('go away once the other player has moved', async () => {
+    await game('beka', nice)
+    expect((await game('ana', move(1, PASS))).said).toEqual([null, null])
+  })
+
+  it('stay after the last move', async () => {
+    await game('beka', nice)
+    expect((await game('ana', move(1, { type: 'resign' }))).said[1]).toMatchObject({ message: 'nice' })
+  })
+
+  it('are only the ones on offer, and only for the players', async () => {
+    expect(await refusal('ana', { ...nice, message: 'something rude' })).toEqual([400, 'bad-request'])
+    expect(await refusal('gio', nice)).toEqual([403, 'game-full'])
+  })
+})
+
+describe('friends', () => {
+  it('are asked, and told only when that is news', async () => {
+    const add = { action: 'add-friend', name: 'ბექა' }
+    expect((await ask('ana', add)).body).toEqual({ friends: [] })
+    limited = true
+    await ask('ana', add)
+    expect(told).toEqual([['beka', { event: 'friend' }]])
+    expect(await refusal('ana', { ...add, name: 'არავინ' })).toEqual([404, 'no-such-player'])
+  })
+
+  it('can be challenged, and find themselves in the game', async () => {
+    friends = [{ name: 'ბექა', rating: 1200, state: 'friend' }]
+    ids = [ID.replace(/1$/, '5')]
+    const id = ids[0]!
+    expect(await game('ana', { action: 'challenge', name: 'ბექა', turnSeconds: 600 })).toMatchObject({
+      id, full: true, names: ['ანა', 'ბექა'], ranked: null, clock: { turnSeconds: 600, remainingMs: null },
+    })
+    expect((await game('beka', { action: 'get', id })).view.player).toBe(1)
+    expect(told).toEqual([['beka', { game: id, event: 'challenge' }]])
+  })
+
+  it('must have accepted before that', async () => {
+    friends = [{ name: 'ბექა', rating: 1200, state: 'asked' }]
+    expect(await refusal('ana', { action: 'challenge', name: 'ბექა' })).toEqual([404, 'no-such-player'])
   })
 })
 

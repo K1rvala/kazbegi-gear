@@ -3,6 +3,7 @@ import type { Session } from '../game/session.ts'
 
 const KEY = 'word-game/session/1'
 const NAMED = 'word-game/named'
+const MUTED = 'word-game/muted'
 const LEVEL = 'word-game/level'
 
 /** A game on this device. With `computer` set, that is player 2, at this level. */
@@ -44,6 +45,9 @@ export const saveSession = (session: LocalSession) => write(KEY, JSON.stringify(
 /** Id of the account that is known to have a name. */
 export const loadNamed = () => read(NAMED)
 export const saveNamed = (id: string | null) => write(NAMED, id ?? '')
+
+export const loadMuted = () => read(MUTED) === 'yes'
+export const saveMuted = (muted: boolean) => write(MUTED, muted ? 'yes' : 'no')
 
 export const loadLevel = () => read(LEVEL) as Level | null
 export const saveLevel = (level: Level) => write(LEVEL, level)

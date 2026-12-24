@@ -49,7 +49,7 @@ export async function browserOf(browser: Browser, player: Pick<Member, 'session'
 
 /** Starts a game with a friend from the menu. */
 export async function invite(page: Page, limit?: string) {
-  await button(page, 'მეგობართან').click()
-  if (limit) await page.getByRole('dialog').getByText(limit).click()
+  await page.getByRole('link', { name: 'მეგობართან' }).click()
+  if (limit) await page.getByText(limit).click()
   await button(page, 'მოიწვიეთ მეგობარი').click()
 }

@@ -370,7 +370,7 @@ test('an unknown game says so', async ({ browser }) => {
   await page.goto('/#game=00000000-0000-4000-8000-000000000000')
   await expect(page.getByText('ასეთი თამაში ვერ მოიძებნა.')).toBeVisible()
   await page.getByRole('link', { name: 'მთავარი' }).click()
-  await expect(button(page, 'მეგობართან')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'მეგობართან' })).toBeVisible()
 })
 
 test('the game on one device is still there', async ({ browser }) => {
@@ -384,7 +384,7 @@ test('the game on one device is still there', async ({ browser }) => {
 test('menu and invitation have no accessibility violations', async ({ browser }) => {
   const page = await browserOf(browser, await member())
   await page.goto('/')
-  await expect(button(page, 'მეგობართან')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'მეგობართან' })).toBeVisible()
   await expect(button(page, 'ლექსიკონის წყაროები')).toBeVisible()
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
   await invite(page)
@@ -404,13 +404,17 @@ test('the database keeps every secret from players', async () => {
     const save = { game: game.id, expected_version: 0, second_player: null, new_session: {} }
     expect((await client.rpc('save_game', save)).error?.code).toBe(DENIED)
     expect((await client.rpc('create_game', { new_id: game.id, player: game.id, second_player: null, session: {} })).error?.code).toBe(DENIED)
-    for (const table of ['word_reports', 'push_targets', 'profiles', 'match_queue']) {
+    for (const table of ['word_reports', 'push_targets', 'profiles', 'match_queue', 'friends', 'statistics']) {
       expect((await client.from(table).select()).error?.code).toBe(DENIED)
       expect((await client.from(table).insert({})).error?.code).toBe(DENIED)
     }
     expect((await client.rpc('report_word', { player: game.id, word: 'კაცი', kind: 'wrong' })).error?.code).toBe(DENIED)
     expect((await client.rpc('add_push_target', { player: game.id, endpoint: '', p256dh: '', auth: '' })).error?.code).toBe(DENIED)
     expect((await client.rpc('clean_up')).error?.code).toBe(DENIED)
+    expect((await client.rpc('end_overdue_games')).error?.code).toBe(DENIED)
+    expect((await client.rpc('say', { game: game.id, seat: 0, message: 'nice' })).error?.code).toBe(DENIED)
+    expect((await client.rpc('friend_list', { me: game.id })).error?.code).toBe(DENIED)
+    expect((await client.rpc('add_friend', { me: game.id, friend_name: 'x' })).error?.code).toBe(DENIED)
     expect((await client.rpc('leaderboard', { viewer: game.id })).error?.code).toBe(DENIED)
     expect((await client.rpc('rate_players', { one: game.id, two: game.id, score: 1 })).error?.code).toBe(DENIED)
     const search = { seeker: game.id, seconds: 180, new_id: game.id, session: {} }

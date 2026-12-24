@@ -1,7 +1,7 @@
 import type { MoveError, PlayerIndex } from '../game/game.ts'
 import { BLANK, tileValue } from '../game/tiles.ts'
 import type { LogEntry } from '../game/session.ts'
-import type { ErrorCode } from '../online/protocol.ts'
+import type { ErrorCode, Message } from '../online/protocol.ts'
 
 /** What the players are called: by number, by name, or you and your opponent. */
 export interface Names {
@@ -143,6 +143,42 @@ export const text = {
   },
   squaresNote: 'უჯრა მოქმედებს მხოლოდ იმ სვლაში, როცა მას ასოთი დაფარავთ.',
   withFriend: 'მეგობართან',
+  friends: 'მეგობრები',
+  friendRequests: 'გთხოვენ მეგობრობას',
+  requestCount: (count: number) => `${count} მოთხოვნა`,
+  noFriends: 'ჯერ არავინ გყავთ. დაამატეთ სახელით, ან თამაშის დროს.',
+  friendAsked: 'მოთხოვნა გაგზავნილია',
+  nowFriends: 'თქვენ მეგობრები ხართ',
+  befriend: 'მეგობრებში დამატება',
+  addFriendByName: 'დაამატეთ მოთამაშის სახელით',
+  add: 'დამატება',
+  accept: 'თანხმობა',
+  decline: 'უარი',
+  challenge: 'თამაში',
+  remove: 'წაშლა',
+  removeFriendNamed: (name: string) => `წავშალოთ მეგობრებიდან: ${name}?`,
+  say: 'უთხარით მეტოქეს',
+  sayTitle: 'რას ეტყვით?',
+  messages: {
+    hello: ['👋', 'გამარჯობა!'],
+    luck: ['🍀', 'წარმატებები!'],
+    nice: ['👏', 'კარგი სვლაა!'],
+    wow: ['😮', 'ვაა!'],
+    thanks: ['🙏', 'მადლობა!'],
+    oops: ['😅', 'უი!'],
+    thinking: ['🤔', 'ვფიქრობ…'],
+    gg: ['🤝', 'კარგი თამაში იყო!'],
+  } satisfies Record<Message, readonly [string, string]>,
+  soundOn: 'ხმა ჩართულია',
+  soundOff: 'ხმა გამორთულია',
+  statistics: 'სტატისტიკა',
+  statisticsNote: 'ითვლება მეგობართან და რანგული თამაშები, კომპიუტერთან – არა.',
+  gamesPlayed: 'თამაშები',
+  gamesWon: 'მოგებული',
+  streak: 'მოგება ზედიზედ',
+  bestStreak: 'რეკორდი ზედიზედ',
+  bestScore: 'მეტი ქულა თამაშში',
+  bestMove: 'საუკეთესო სვლა',
   withComputer: 'კომპიუტერთან',
   placeOf: (place: number) => `მე-${place} ადგილი`,
   noPlace: 'ადგილი ჯერ არ გაქვთ',
@@ -248,6 +284,8 @@ export function describeOnlineError(code: ErrorCode | 'offline'): string {
       return 'ჯერ აირჩიეთ სახელი.'
     case 'name-taken':
       return 'ეს სახელი დაკავებულია. აირჩიეთ სხვა.'
+    case 'no-such-player':
+      return 'ასეთი მოთამაშე ვერ მოიძებნა.'
     case 'too-many-reports':
       return 'დღეს უკვე ბევრი სიტყვა გამოგვიგზავნეთ. სცადეთ ხვალ.'
     case 'illegal-move':

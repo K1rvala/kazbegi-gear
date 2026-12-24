@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Profile, PushTarget, RankedLimit, Standing } from '../online/protocol.ts'
+import type { Friend, OnlineGame, Profile, PushTarget, RankedLimit, Standing } from '../online/protocol.ts'
 import type { OnlineSession, Store, StoredGame } from './handler.ts'
 
 /** How long after their last sign of life someone still counts as looking for a quick game. */
@@ -16,6 +16,15 @@ export const supabaseStore = (db: SupabaseClient): Store => {
     return data as T
   }
 
+  const idOf = async (name: string) => {
+    const { data, error } = await db.from('profiles').select('player').eq('name', name).maybeSingle()
+    if (error) throw error
+    return (data?.player as string | undefined) ?? null
+  }
+  /** The row of two friends, whoever asked. Both ids come from the database. */
+  const between = (a: string, b: string) =>
+    `and(asker.eq.${a},other.eq.${b}),and(asker.eq.${b},other.eq.${a})`
+
   return {
     create: ({ id, playerOne, playerTwo, session }) =>
       call('create_game', { new_id: id, player: playerOne, second_player: playerTwo, session }),
@@ -23,7 +32,7 @@ export const supabaseStore = (db: SupabaseClient): Store => {
     async load(id): Promise<StoredGame | null> {
       const { data, error } = await db
         .from('games')
-        .select('id, version, player_one, player_two, rating_changes, game_sessions(session)')
+        .select('id, version, player_one, player_two, rating_changes, said, game_sessions(session)')
         .eq('id', id)
         .maybeSingle()
       if (error) throw error
@@ -34,6 +43,7 @@ export const supabaseStore = (db: SupabaseClient): Store => {
         player_one: string
         player_two: string | null
         rating_changes: [number, number] | null
+        said: OnlineGame['said']
         game_sessions: { session: OnlineSession }
       }
       return {
@@ -43,6 +53,7 @@ export const supabaseStore = (db: SupabaseClient): Store => {
         playerTwo: row.player_two,
         session: row.game_sessions.session,
         ratingChanges: row.rating_changes,
+        said: row.said,
       }
     },
 
@@ -66,19 +77,34 @@ export const supabaseStore = (db: SupabaseClient): Store => {
     },
 
     async standing(player): Promise<Standing> {
-      const [profile, queue, leaders] = await Promise.all([
+      const [profile, queue, leaders, played, asking] = await Promise.all([
         db.from('profiles').select('name, rating, wins, losses, draws').eq('player', player).maybeSingle(),
         db.from('match_queue').select('turn_seconds, seen_at').eq('player', player).maybeSingle(),
         call<Standing['leaders']>('leaderboard', { viewer: player }),
+        db.from('statistics').select().eq('player', player).maybeSingle(),
+        db.from('friends').select('*', { count: 'exact', head: true }).eq('other', player).eq('accepted', false),
       ])
       if (profile.error) throw profile.error
       if (queue.error) throw queue.error
+      if (played.error) throw played.error
+      if (asking.error) throw asking.error
+      const s = played.data
       const waiting = queue.data as { turn_seconds: RankedLimit; seen_at: string } | null
       const here = waiting && Date.parse(waiting.seen_at) > Date.now() - AWAY_MS
       return {
         profile: profile.data as Profile | null,
         leaders,
         seeking: waiting && (here || waiting.turn_seconds >= DAY) ? waiting.turn_seconds : null,
+        statistics: s && {
+          games: s.games,
+          wins: s.wins,
+          streak: s.streak,
+          bestStreak: s.best_streak,
+          bestScore: s.best_score,
+          bestMove: s.best_move,
+          bestMovePoints: s.best_move_points,
+        },
+        requests: asking.count ?? 0,
       }
     },
 
@@ -95,6 +121,29 @@ export const supabaseStore = (db: SupabaseClient): Store => {
     async stopSeeking(player) {
       const { error } = await db.from('match_queue').delete().eq('player', player)
       if (error) throw error
+    },
+
+    async say(id, seat, message) {
+      await call('say', { game: id, seat, message })
+    },
+
+    friends: (player) => call<Friend[]>('friend_list', { me: player }),
+    addFriend: (player, name) => call('add_friend', { me: player, friend_name: name }),
+
+    async removeFriend(player, name) {
+      const friend = await idOf(name)
+      if (!friend) return
+      const { error } = await db.from('friends').delete().or(between(player, friend))
+      if (error) throw error
+    },
+
+    async friendId(player, name) {
+      const friend = await idOf(name)
+      if (!friend) return null
+      const { data, error } = await db
+        .from('friends').select('accepted').eq('accepted', true).or(between(player, friend)).maybeSingle()
+      if (error) throw error
+      return data && friend
     },
 
     async openRanked(player) {
