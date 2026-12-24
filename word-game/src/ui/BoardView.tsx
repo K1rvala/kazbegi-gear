@@ -8,7 +8,8 @@ interface Props {
   board: Board
   pending: readonly Pending[]
   lastSquares: readonly { row: number; col: number }[]
-  invalid: boolean
+  /** Squares to mark as wrong. */
+  invalid: readonly { row: number; col: number }[]
   draggedIndex: number | null
   canPlace: boolean
   onSquare: (row: number, col: number) => void
@@ -60,12 +61,14 @@ export function BoardView(props: Props) {
             )
             const tile = fixed ?? own
             const kind = premiumKind(row, col)
+            const isInvalid = props.invalid.some((s) => s.row === row && s.col === col)
             const isLast = props.lastSquares.some((s) => s.row === row && s.col === col)
             const classes = [
               'square',
               kind && `premium-${kind === kind.toUpperCase() ? 'word' : 'letter'}-${'Tt'.includes(kind) ? 3 : 2}`,
               tile && 'filled',
-              own && (props.invalid ? 'own invalid' : 'own'),
+              own && 'own',
+              tile && isInvalid && 'invalid',
               isLast && 'last',
             ]
             return (

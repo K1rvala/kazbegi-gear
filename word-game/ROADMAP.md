@@ -35,8 +35,8 @@ words and texts.
 
 | Tests | Number | Command |
 | --- | --- | --- |
-| Rules, words, computer opponent, server | 276 | `npm test` |
-| Browser, one device (desktop and phone size) | 60 | `npm run e2e` |
+| Rules, words, computer opponent, server | 277 | `npm test` |
+| Browser, one device (desktop and phone size) | 62 | `npm run e2e` |
 | Browser, two players online (needs Docker) | 40 | `npm run e2e:online` |
 
 GitHub runs them on every push, the ones for one device also in Firefox and Safari's engine.

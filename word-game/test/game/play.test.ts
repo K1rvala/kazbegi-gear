@@ -85,9 +85,21 @@ describe('words formed', () => {
     expect(play(on, lay('უ', 8, 8)).words.map((w) => w.word).sort()).toEqual(['აუ', 'ბუ'])
   })
 
+  it('tells where the unknown word is, and which words are fine', () => {
+    const board = placeTiles(emptyBoard(), lay('არ', 6, 8, 'down'))
+    const result = evaluatePlay(board, lay('კარ', 7, 9, 'down'), (word) => word === 'კარ')
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        code: 'unknown-words', words: ['რკ'], known: ['კარ'],
+        squares: [{ row: 7, col: 8 }, { row: 7, col: 9 }],
+      },
+    })
+  })
+
   it('names every unknown word once', () => {
     const result = evaluatePlay(board, lay('აბ', 8, 8), (word) => word === 'აბ')
-    expect(result).toEqual({ ok: false, error: { code: 'unknown-words', words: ['აა', 'ცბ'] } })
+    expect(result).toMatchObject({ ok: false, error: { code: 'unknown-words', words: ['აა', 'ცბ'] } })
   })
 
   it('checks the whole word when one is extended', () => {

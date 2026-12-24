@@ -2,7 +2,8 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import type { Level } from '../../src/game/bot.ts'
 import { newGame, type GameState } from '../../src/game/game.ts'
-import { seeded } from '../../test/game/helpers.ts'
+import { emptyBoard, placeTiles } from '../../src/game/board.ts'
+import { lay as layWord, seeded } from '../../test/game/helpers.ts'
 
 const KEY = 'word-game/session/1'
 
@@ -74,6 +75,22 @@ test('refuses a word that is not on the list and says why', async ({ page }) => 
   await expect(button(page, 'სვლა')).toBeDisabled()
   await button(page, 'დაბრუნება').click()
   await expect(rack(page).getByRole('button')).toHaveCount(7)
+})
+
+test('marks only the word that is wrong, also on tiles already there', async ({ page }) => {
+  const board = placeTiles(emptyBoard(), layWord('მყარი', 3, 8, 'down'))
+  await open(page, 'კარაქიი', undefined, { board })
+  await reveal(page)
+  // კარაქი goes down beside მყარი, and its კ makes რკ with the რ there.
+  for (const [i, letter] of [...'კარაქი'].entries()) {
+    await rackTile(page, letter).click()
+    await square(page, 6 + i, 9).click()
+  }
+  await expect(status(page)).toHaveText('კარაქი, ია სწორია, მაგრამ სიაში არ არის: რკ')
+  const marked = await page.locator('.square.invalid').evaluateAll((all) =>
+    all.map((s) => [(s as HTMLElement).dataset.row, (s as HTMLElement).dataset.col].join()),
+  )
+  expect(marked).toEqual(['6,8', '6,9'])
 })
 
 test('explains a misplaced word', async ({ page }) => {

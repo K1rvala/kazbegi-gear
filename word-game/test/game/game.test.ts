@@ -88,7 +88,7 @@ describe('playing tiles', () => {
 
   it('rejects unknown words and keeps the turn', () => {
     const result = applyMove(state, 0, { type: 'play', placements: lay('კაცი', 7, 7) }, () => false)
-    expect(result).toEqual({ ok: false, error: { code: 'unknown-words', words: ['კაცი'] } })
+    expect(result).toMatchObject({ ok: false, error: { code: 'unknown-words', words: ['კაცი'] } })
   })
 
   it('never changes the state passed in', () => {

@@ -153,7 +153,8 @@ export function Table(props: Props) {
         board={board}
         pending={pending}
         lastSquares={last?.squares ?? []}
-        invalid={preview?.ok === false}
+        // Only the words that are wrong, or the whole play if it is misplaced.
+        invalid={preview?.ok !== false ? [] : 'squares' in preview.error ? preview.error.squares : pending}
         draggedIndex={drag?.index ?? null}
         canPlace={selected !== null || drag !== null}
         onSquare={clickSquare}

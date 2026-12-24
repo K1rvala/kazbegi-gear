@@ -23,7 +23,8 @@ export type PlayError =
   | { code: 'misses-centre' }
   | { code: 'not-connected' }
   | { code: 'too-short' }
-  | { code: 'unknown-words'; words: string[] }
+  /** `squares` are those of the unknown words; `known` are the words that would be fine. */
+  | { code: 'unknown-words'; words: string[]; known: string[]; squares: { row: number; col: number }[] }
 
 export interface ScoredWord {
   word: string
@@ -96,8 +97,18 @@ export function evaluatePlay(
     return { word, score: sum * multiplier }
   })
 
-  const unknown = [...new Set(words.map((w) => w.word))].filter((word) => !isPlayable(word))
-  if (unknown.length > 0) return fail({ code: 'unknown-words', words: unknown })
+  const all = [...new Set(words.map((w) => w.word))]
+  const unknown = all.filter((word) => !isPlayable(word))
+  if (unknown.length > 0) {
+    return fail({
+      code: 'unknown-words',
+      words: unknown,
+      known: all.filter((word) => !unknown.includes(word)),
+      squares: runs
+        .filter((_, i) => unknown.includes(words[i]!.word))
+        .flatMap((run) => run.map(([row, col]) => ({ row, col }))),
+    })
+  }
 
   const bonus = placements.length === RACK_SIZE ? FULL_RACK_BONUS : 0
   const score = words.reduce((total, w) => total + w.score, bonus)
