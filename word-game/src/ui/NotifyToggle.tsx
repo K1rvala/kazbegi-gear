@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { canNotify, notificationsOn, turnOffNotifications, turnOnNotifications } from '../online/notifications.ts'
+import { canNotify, needsHomeScreen, notificationsOn, turnOffNotifications, turnOnNotifications } from '../online/notifications.ts'
 import { text } from './text.ts'
 
 /** Turns notifications about the player's games on or off, in browsers that have them. */
@@ -18,7 +18,7 @@ export function NotifyToggle() {
     }
   }, [])
 
-  if (state === 'unknown') return null
+  if (state === 'unknown') return needsHomeScreen() ? <p className="small">{text.notifyOnIphone}</p> : null
   if (state === 'refused') return <p role="alert">{text.notifyRefused}</p>
   return (
     <button

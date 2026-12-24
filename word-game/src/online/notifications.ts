@@ -7,6 +7,12 @@ const PUBLIC_KEY = import.meta.env.VITE_PUSH_PUBLIC_KEY
 export const canNotify = () =>
   Boolean(PUBLIC_KEY) && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
+/** An iPhone or iPad where the game is open in the browser, not from the home screen. */
+export const needsHomeScreen = () =>
+  Boolean(PUBLIC_KEY) &&
+  !('PushManager' in window) &&
+  (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
+
 const register = () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`)
 const send = (subscription: PushSubscription) => saveTarget(subscription.toJSON() as PushTarget)
 

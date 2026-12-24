@@ -46,3 +46,10 @@ export async function browserOf(browser: Browser, player: Pick<Member, 'session'
   }
   return context.newPage()
 }
+
+/** Starts a game with a friend from the menu. */
+export async function invite(page: Page, limit?: string) {
+  await button(page, 'მეგობართან').click()
+  if (limit) await page.getByRole('dialog').getByText(limit).click()
+  await button(page, 'მოიწვიეთ მეგობარი').click()
+}

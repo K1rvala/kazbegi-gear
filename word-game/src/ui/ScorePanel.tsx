@@ -1,5 +1,6 @@
 import type { SessionView } from '../game/session.ts'
 import { onlineEnabled } from '../online/client.ts'
+import { Avatar } from './Avatar.tsx'
 import { Clock } from './Clock.tsx'
 import { describeMove, text, type Names } from './text.ts'
 
@@ -50,12 +51,13 @@ export function ScorePanel({ view, names, clock, ratings, onResign, onNewGame }:
             key={player}
             className={playing && view.turn === player ? 'score current' : 'score'}
           >
-            <span>
+            <Avatar name={names.player(player)} colour={player} />
+            <span className="name">
               {names.player(player)}
               {ratings && <small> {ratings[player]}</small>}
             </span>
-            {clock && playing && view.turn === player && <Clock {...clock} />}
             <strong data-testid={`score-${player}`}>{view.scores[player]}</strong>
+            {clock && playing && view.turn === player && <Clock {...clock} />}
           </div>
         ))}
       </div>

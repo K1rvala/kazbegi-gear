@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { deleteAccount, loadStanding, seek, signOut, stopSeeking } from '../online/account.ts'
 import { OnlineError } from '../online/client.ts'
 import { RANKED_LIMITS, type RankedLimit, type Standing } from '../online/protocol.ts'
+import { Avatar } from './Avatar.tsx'
 import { Confirm } from './Confirm.tsx'
 import { Notice } from './Notice.tsx'
 import { NotifyToggle } from './NotifyToggle.tsx'
@@ -135,6 +136,7 @@ function Search({ standing, onStanding, onProblem, onFail }: SearchProps) {
   return (
     <>
       <section className="profile" aria-label={text.yourRating}>
+        <Avatar name={profile!.name} />
         <strong>{profile!.name}</strong>
         <span className="rating">{profile!.rating}</span>
         <span>{text.record(profile!.wins, profile!.losses, profile!.draws)}</span>
@@ -182,7 +184,11 @@ const Leaders = ({ leaders }: Pick<Standing, 'leaders'>) =>
           {leaders.map(({ place, name, rating, me }) => (
             <tr key={name} aria-current={me || undefined}>
               <td>{place}</td>
-              <td>{name}</td>
+              <td>
+                <span className="with-avatar">
+                  <Avatar name={name} /> {name}
+                </span>
+              </td>
               <td>{rating}</td>
             </tr>
           ))}

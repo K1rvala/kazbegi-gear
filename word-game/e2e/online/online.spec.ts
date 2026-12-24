@@ -6,7 +6,7 @@ import { wordFinder } from '../../src/game/deal.ts'
 import { newGame, type GameState } from '../../src/game/game.ts'
 import type { OnlineGame } from '../../src/online/protocol.ts'
 import { seeded } from '../../test/game/helpers.ts'
-import { admin, browserOf, button, connect, member, rack } from './helpers.ts'
+import { admin, browserOf, button, connect, invite, member, rack } from './helpers.ts'
 
 const canFormWord = wordFinder(loadWordList())
 const square = (page: Page, row: number, col: number) =>
@@ -49,7 +49,7 @@ async function twoPlayers(browser: Browser, change?: Partial<GameState>, seconds
   const members = [await member(), await member(second ? { name: second } : {})] as const
   const [ana, beka] = [await browserOf(browser, members[0]), await browserOf(browser, members[1])]
   await ana.goto('/')
-  await button(ana, 'მოიწვიეთ მეგობარი').click()
+  await invite(ana)
   await expect(ana.getByRole('heading', { name: 'მოიწვიეთ მეტოქე' })).toBeVisible()
   await setGame(idOf(ana), change, secondsLeft, members[0].name)
   await beka.goto(await ana.getByLabel('მოსაწვევი ბმული').inputValue())
@@ -103,8 +103,7 @@ test('the clock counts down and running out of time loses', async ({ browser }) 
 test('the chosen time starts after both first turns', async ({ browser }) => {
   const [ana, beka] = [await browserOf(browser, await member()), await browserOf(browser, await member())]
   await ana.goto('/')
-  await ana.getByText('3 წუთი').click()
-  await button(ana, 'მოიწვიეთ მეგობარი').click()
+  await invite(ana, '3 წუთი')
   await expect(ana.getByText('დრო ერთ სვლაზე: 3 წუთი.')).toBeVisible()
   await beka.goto(ana.url())
   const pass = async (page: Page) => {
@@ -190,6 +189,16 @@ test('asking for another game at the same moment makes only one', async ({ brows
   expect(idOf(beka)).toBe(idOf(ana))
 })
 
+test('an iPhone in the browser is told how to get notifications', async ({ browser }) => {
+  const page = await browserOf(browser, await member())
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Safari/604.1' })
+    delete (window as { PushManager?: unknown }).PushManager
+  })
+  await page.goto('/#ranked')
+  await expect(page.getByText('Add to Home Screen')).toBeVisible()
+})
+
 test('a player can report a word', async ({ browser }) => {
   const { ana } = await twoPlayers(browser)
   const word = 'ბაბბა'
@@ -230,7 +239,7 @@ test('a player can turn notifications on and off', async ({ browser }) => {
       }) as unknown as PushSubscription
   })
   await page.goto('/')
-  await button(page, 'მოიწვიეთ მეგობარი').click()
+  await invite(page)
   await button(page, 'შემატყობინეთ, როცა ჩემი სვლა იქნება').click()
   await expect(button(page, 'შეტყობინებები ჩართულია')).toBeVisible()
   const { data: game } = await admin.from('games').select('player_one').eq('id', idOf(page)).single()
@@ -358,13 +367,13 @@ test('an unknown game says so', async ({ browser }) => {
   await page.goto('/#game=00000000-0000-4000-8000-000000000000')
   await expect(page.getByText('ასეთი თამაში ვერ მოიძებნა.')).toBeVisible()
   await page.getByRole('link', { name: 'მთავარი' }).click()
-  await expect(button(page, 'მოიწვიეთ მეგობარი')).toBeVisible()
+  await expect(button(page, 'მეგობართან')).toBeVisible()
 })
 
 test('the game on one device is still there', async ({ browser }) => {
   const page = await browserOf(browser, await member())
   await page.goto('/')
-  await page.getByRole('link', { name: 'ითამაშეთ ამ მოწყობილობაზე' }).click()
+  await page.getByRole('link', { name: 'კომპიუტერთან' }).click()
   await button(page, 'ორი მოთამაშე ერთ მოწყობილობაზე').click()
   await expect(page.getByText('მოთამაშე 1-ის სვლაა')).toBeVisible()
 })
@@ -372,10 +381,10 @@ test('the game on one device is still there', async ({ browser }) => {
 test('menu and invitation have no accessibility violations', async ({ browser }) => {
   const page = await browserOf(browser, await member())
   await page.goto('/')
-  await expect(button(page, 'მოიწვიეთ მეგობარი')).toBeVisible()
+  await expect(button(page, 'მეგობართან')).toBeVisible()
   await expect(button(page, 'ლექსიკონის წყაროები')).toBeVisible()
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
-  await button(page, 'მოიწვიეთ მეგობარი').click()
+  await invite(page)
   await expect(page.getByLabel('მოსაწვევი ბმული')).toBeVisible()
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
 })

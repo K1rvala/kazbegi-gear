@@ -14,12 +14,14 @@ export function Radios<T extends string | number | null>({ legend, options, valu
   return (
     <fieldset className="radios">
       <legend>{legend}</legend>
-      {options.map((option) => (
-        <label key={option}>
-          <input type="radio" name={name} checked={value === option} onChange={() => onChange(option)} />
-          {label(option)}
-        </label>
-      ))}
+      <div>
+        {options.map((option) => (
+          <label key={option}>
+            <input type="radio" name={name} checked={value === option} onChange={() => onChange(option)} />
+            {label(option)}
+          </label>
+        ))}
+      </div>
     </fieldset>
   )
 }
