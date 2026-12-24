@@ -45,6 +45,12 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: word-game/package-lock.json }
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+      # Firefox plays nothing on a machine without a sound card.
+      - if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get install -y pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink
       - run: npm run e2e -- --trace off --reporter=list ${{ matrix.projects }}
 
   online:
