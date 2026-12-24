@@ -157,7 +157,7 @@ export const text = {
   challenge: 'თამაში',
   remove: 'წაშლა',
   removeFriendNamed: (name: string) => `წავშალოთ მეგობრებიდან: ${name}?`,
-  say: 'უთხარით მეტოქეს',
+  say: 'ჩატი',
   sayTitle: 'რას ეტყვით?',
   messages: {
     hello: ['👋', 'გამარჯობა!'],

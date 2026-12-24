@@ -77,8 +77,8 @@ export function Menu() {
           </ul>
         </nav>
       )}
-      <NotifyToggle />
       <div className="extras">
+        <NotifyToggle />
         <HowTo />
         <SoundToggle />
         <Credits />

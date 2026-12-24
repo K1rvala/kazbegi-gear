@@ -10,6 +10,7 @@ import {
 } from '../online/account.ts'
 import { OnlineError } from '../online/client.ts'
 import { MAX_NAME_LENGTH } from '../online/protocol.ts'
+import { Icon } from './Icon.tsx'
 import { Notice } from './Notice.tsx'
 import { describeOnlineError, text } from './text.ts'
 
@@ -102,8 +103,8 @@ function SignIn({ refused }: { refused: boolean }) {
           </button>
         ))}
       </div>
-      <a className="small" href={`${import.meta.env.BASE_URL}privacy.html`}>
-        {text.privacy}
+      <a className="button chip" href={`${import.meta.env.BASE_URL}privacy.html`}>
+        <Icon>🔒</Icon> {text.privacy}
       </a>
     </Notice>
   )

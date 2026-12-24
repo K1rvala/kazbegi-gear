@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Dialog } from './Dialog.tsx'
+import { Icon } from './Icon.tsx'
 import { text } from './text.ts'
 
 const SOURCES = [
@@ -16,8 +17,8 @@ export function Credits() {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button className="link small" onClick={() => setOpen(true)}>
-        {text.credits}
+      <button className="button chip" onClick={() => setOpen(true)}>
+        <Icon>📖</Icon> {text.credits}
       </button>
       {open && (
         <Dialog title={text.credits} onClose={() => setOpen(false)}>

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { SessionView } from '../game/session.ts'
 import { onlineEnabled } from '../online/client.ts'
 import type { Message } from '../online/protocol.ts'
@@ -20,11 +21,13 @@ interface Props {
   clock?: ClockState | null | undefined
   ratings?: readonly [number, number] | null | undefined
   speech?: Speech | undefined
+  /** A button for talking to the opponent. */
+  chat?: ReactNode
   onResign: () => void
   onNewGame?: (() => void) | undefined
 }
 
-export function ScorePanel({ view, names, clock, ratings, speech, onResign, onNewGame }: Props) {
+export function ScorePanel({ view, names, clock, ratings, speech, chat, onResign, onNewGame }: Props) {
   const { log } = view
   const playing = view.status === 'playing'
   return (
@@ -32,18 +35,19 @@ export function ScorePanel({ view, names, clock, ratings, speech, onResign, onNe
       <header>
         <h1>{text.title}</h1>
         <nav>
+          {chat}
           {playing && (
-            <button className="link" onClick={onResign}>
+            <button className="button chip" onClick={onResign}>
               {text.resign}
             </button>
           )}
           {onNewGame && (
-            <button className="link" onClick={onNewGame}>
+            <button className="button chip" onClick={onNewGame}>
               {text.newGame}
             </button>
           )}
           {onlineEnabled && (
-            <a className="link" href="#">
+            <a className="button chip" href="#">
               {text.home}
             </a>
           )}

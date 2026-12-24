@@ -52,6 +52,7 @@ interface Props {
   ratings?: readonly [number, number] | null
   /** What the players have just said, or said a while ago. */
   speech?: Speech
+  chat?: ReactNode
   /** Something to add to the result. */
   resultNote?: string | null
   /** More to offer below the rack. */
@@ -61,7 +62,7 @@ interface Props {
 /** One turn: the player's choices are held here until they become a move. */
 export function Table(props: Props) {
   const { view, names, shared, busy, problem, clock, isPlayable, onMove, onResign, onNewGame } = props
-  const { onRematch, rematchOffered, rematchLabel, ratings, resultNote, speech, children } = props
+  const { onRematch, rematchOffered, rematchLabel, ratings, resultNote, speech, chat, children } = props
   const { rack, board, log } = view
   const last = log.at(-1)
   const finished = view.status === 'finished'
@@ -173,6 +174,7 @@ export function Table(props: Props) {
         clock={clock}
         ratings={ratings}
         speech={speech}
+        chat={chat}
         onResign={onResign}
         onNewGame={onNewGame}
       />

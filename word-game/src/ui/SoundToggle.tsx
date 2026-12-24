@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Icon } from './Icon.tsx'
 import { isMuted, setMuted } from './sounds.ts'
 import { text } from './text.ts'
 
@@ -6,13 +7,13 @@ export function SoundToggle() {
   const [silent, setSilent] = useState(isMuted)
   return (
     <button
-      className="link"
+      className="button chip"
       onClick={() => {
         setMuted(!silent)
         setSilent(!silent)
       }}
     >
-      {silent ? text.soundOff : text.soundOn}
+      <Icon>{silent ? '🔇' : '🔊'}</Icon> {silent ? text.soundOff : text.soundOn}
     </button>
   )
 }

@@ -80,7 +80,7 @@ test('players talk to each other during a game', async ({ browser }) => {
     await page.goto(`/#game=${id}`)
     await expect(rack(page)).toBeVisible()
   }
-  await button(two, 'უთხარით მეტოქეს').click()
+  await button(two, 'ჩატი').click()
   expect((await new AxeBuilder({ page: two }).analyze()).violations).toEqual([])
   await button(two, 'წარმატებები!').click()
   await expect(one.locator('.said.fresh')).toHaveText(/წარმატებები!/)

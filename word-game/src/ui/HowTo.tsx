@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Dialog } from './Dialog.tsx'
+import { Icon } from './Icon.tsx'
 import { text } from './text.ts'
 
 const SQUARES = [
@@ -14,8 +15,8 @@ export function HowTo() {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button className="link small" onClick={() => setOpen(true)}>
-        {text.howTo}
+      <button className="button chip" onClick={() => setOpen(true)}>
+        <Icon>❓</Icon> {text.howTo}
       </button>
       {open && (
         <Dialog title={text.howTo} toRead onClose={() => setOpen(false)}>

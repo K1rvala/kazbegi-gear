@@ -5,6 +5,7 @@ import { GRACE_MS, type Message, type OnlineGame as Answer } from '../online/pro
 import { Celebration } from './Celebration.tsx'
 import { Confirm } from './Confirm.tsx'
 import { Befriend } from './Friends.tsx'
+import { Home } from './Home.tsx'
 import { Invite } from './Invite.tsx'
 import { Say, useFresh } from './Messages.tsx'
 import { Notice } from './Notice.tsx'
@@ -116,7 +117,7 @@ export function OnlineGame({ id, isPlayable }: Props) {
             {text.retry}
           </button>
         ) : (
-          error && <a href="#">{text.home}</a>
+          error && <Home />
         )}
       </Notice>
     )
@@ -168,6 +169,7 @@ export function OnlineGame({ id, isPlayable }: Props) {
         view={game.view}
         names={names}
         clock={game.clock && { turnSeconds: game.clock.turnSeconds, endsAt }}
+        chat={<Say onSay={speak} />}
         speech={game.said.map((s, i) => s && { message: s.message, fresh: fresh[i as PlayerIndex] })}
         isPlayable={isPlayable}
         busy={sending}
@@ -183,7 +185,6 @@ export function OnlineGame({ id, isPlayable }: Props) {
             }
           : { onRematch: () => void rematch(), rematchOffered: game.next !== null })}
       >
-        <Say onSay={speak} />
         {opponent && <Befriend name={opponent} />}
         <NotifyToggle />
       </Table>

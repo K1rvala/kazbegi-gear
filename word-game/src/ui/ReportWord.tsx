@@ -4,6 +4,7 @@ import { isLetter } from '../game/tiles.ts'
 import { OnlineError, reportWord } from '../online/client.ts'
 import type { ReportKind } from '../online/protocol.ts'
 import { Dialog } from './Dialog.tsx'
+import { Icon } from './Icon.tsx'
 import { Radios } from './Radios.tsx'
 import { describeOnlineError, text } from './text.ts'
 
@@ -20,8 +21,8 @@ export function ReportWord({ suggestion, isPlayable }: Props) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button className="link" onClick={() => setOpen(true)}>
-        {text.report}
+      <button className="button chip" onClick={() => setOpen(true)}>
+        <Icon>✏️</Icon> {text.report}
       </button>
       {open && (
         <Dialog title={text.report} onClose={() => setOpen(false)}>

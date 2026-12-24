@@ -8,6 +8,7 @@ import { Celebration } from './Celebration.tsx'
 import { Confirm } from './Confirm.tsx'
 import { Credits } from './Credits.tsx'
 import { Dialog } from './Dialog.tsx'
+import { Home } from './Home.tsx'
 import { HowTo } from './HowTo.tsx'
 import { Notice } from './Notice.tsx'
 import { Opponents } from './Opponents.tsx'
@@ -58,7 +59,7 @@ export function LocalGame({ isPlayable, canFormWord, bot }: Props) {
     return (
       <Notice>
         <Opponents onStart={start} />
-        {onlineEnabled && <a href="#">{text.home}</a>}
+        {onlineEnabled && <Home />}
         <div className="extras">
           <HowTo />
           <Credits />

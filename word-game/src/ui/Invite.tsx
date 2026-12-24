@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Home } from './Home.tsx'
 import { Notice } from './Notice.tsx'
 import { text } from './text.ts'
 
@@ -43,7 +44,7 @@ export function Invite({ turnSeconds, children }: { turnSeconds: number | null; 
       </div>
       <p role="status">{text.waitingToJoin}</p>
       {children}
-      <a href="#">{text.home}</a>
+      <Home />
     </Notice>
   )
 }

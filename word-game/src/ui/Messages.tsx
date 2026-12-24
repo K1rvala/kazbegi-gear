@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PlayerIndex } from '../game/game.ts'
 import { MESSAGES, type Message, type OnlineGame } from '../online/protocol.ts'
 import { Dialog } from './Dialog.tsx'
+import { Icon } from './Icon.tsx'
 import { play } from './sounds.ts'
 import { text } from './text.ts'
 
@@ -36,8 +37,8 @@ export function Say({ onSay }: { onSay: (message: Message) => void }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button className="link" onClick={() => setOpen(true)}>
-        {text.say}
+      <button className="button chip" onClick={() => setOpen(true)}>
+        <Icon>💬</Icon> {text.say}
       </button>
       {open && (
         <Dialog title={text.sayTitle} onClose={() => setOpen(false)}>

@@ -3,6 +3,8 @@ import { addFriend, challenge, createGame, loadFriends, OnlineError, removeFrien
 import { MAX_NAME_LENGTH, TURN_LIMITS, type Friend, type TurnLimit } from '../online/protocol.ts'
 import { Avatar } from './Avatar.tsx'
 import { Confirm } from './Confirm.tsx'
+import { Home } from './Home.tsx'
+import { Icon } from './Icon.tsx'
 import { Notice } from './Notice.tsx'
 import { Radios } from './Radios.tsx'
 import { describeOnlineError, text } from './text.ts'
@@ -70,7 +72,7 @@ export function Friends() {
                 <button className="button primary" disabled={busy} onClick={() => void update(addFriend(name))}>
                   {text.accept}
                 </button>
-                <button className="link" disabled={busy} onClick={() => void update(removeFriend(name))}>
+                <button className="button quiet" disabled={busy} onClick={() => void update(removeFriend(name))}>
                   {text.decline}
                 </button>
               </li>
@@ -94,7 +96,7 @@ export function Friends() {
                   </button>
                 )}
                 <button
-                  className="link"
+                  className="button quiet"
                   aria-label={text.removeFriendNamed(name)}
                   disabled={busy}
                   onClick={() => setRemoving(name)}
@@ -107,7 +109,7 @@ export function Friends() {
         <AddFriend busy={busy} onAdd={(name) => void update(addFriend(name))} />
       </section>
 
-      <a href="#">{text.home}</a>
+      <Home />
       {removing && (
         <Confirm
           title={text.removeFriendNamed(removing)}
@@ -159,11 +161,11 @@ function AddFriend({ busy, onAdd }: { busy: boolean; onAdd: (name: string) => vo
 export function Befriend({ name }: { name: string }) {
   const [state, setState] = useState<'idle' | 'busy' | 'asked' | 'friend' | 'failed'>('idle')
   if (state === 'asked' || state === 'friend') {
-    return <span role="status">{state === 'friend' ? text.nowFriends : text.friendAsked}</span>
+    return <span className="chip-note" role="status">{state === 'friend' ? text.nowFriends : text.friendAsked}</span>
   }
   return (
     <button
-      className="link"
+      className="button chip"
       disabled={state === 'busy'}
       onClick={() => {
         setState('busy')
@@ -173,7 +175,7 @@ export function Befriend({ name }: { name: string }) {
         )
       }}
     >
-      {state === 'failed' ? text.retry : text.befriend}
+      <Icon>👥</Icon> {state === 'failed' ? text.retry : text.befriend}
     </button>
   )
 }

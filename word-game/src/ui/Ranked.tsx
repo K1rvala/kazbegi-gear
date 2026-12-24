@@ -4,6 +4,8 @@ import { OnlineError } from '../online/client.ts'
 import { RANKED_LIMITS, type RankedLimit, type Standing, type Statistics } from '../online/protocol.ts'
 import { Avatar } from './Avatar.tsx'
 import { Confirm } from './Confirm.tsx'
+import { Home } from './Home.tsx'
+import { Icon } from './Icon.tsx'
 import { Notice } from './Notice.tsx'
 import { NotifyToggle } from './NotifyToggle.tsx'
 import { Radios } from './Radios.tsx'
@@ -33,7 +35,6 @@ export function Ranked() {
     }
   }, [attempt, fail])
 
-  const home = <a href="#">{text.home}</a>
   if (!standing?.profile) {
     return (
       <Notice>
@@ -53,7 +54,7 @@ export function Ranked() {
         ) : (
           <p role="status">{text.connecting}</p>
         )}
-        {home}
+        <Home />
       </Notice>
     )
   }
@@ -64,12 +65,8 @@ export function Ranked() {
       {problem && <p role="alert">{problem}</p>}
       {standing.statistics && <Numbers statistics={standing.statistics} />}
       <Leaders leaders={standing.leaders} />
-      <NotifyToggle />
       <AccountLinks onFail={fail} />
-      <a className="small" href={`${import.meta.env.BASE_URL}privacy.html`}>
-        {text.privacy}
-      </a>
-      {home}
+      <Home />
     </Notice>
   )
 }
@@ -227,12 +224,16 @@ function AccountLinks({ onFail }: { onFail: (error: unknown) => void }) {
   const [deleting, setDeleting] = useState(false)
   return (
     <div className="extras">
-      <button className="link" onClick={() => void signOut().catch(onFail)}>
-        {text.signOut}
+      <NotifyToggle />
+      <button className="button chip" onClick={() => void signOut().catch(onFail)}>
+        <Icon>👋</Icon> {text.signOut}
       </button>
-      <button className="link" onClick={() => setDeleting(true)}>
-        {text.deleteAccount}
+      <button className="button chip" onClick={() => setDeleting(true)}>
+        <Icon>🗑️</Icon> {text.deleteAccount}
       </button>
+      <a className="button chip" href={`${import.meta.env.BASE_URL}privacy.html`}>
+        <Icon>🔒</Icon> {text.privacy}
+      </a>
       {deleting && (
         <Confirm
           title={text.confirmDelete}
