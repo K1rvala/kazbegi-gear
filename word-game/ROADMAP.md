@@ -10,7 +10,7 @@ words and texts.
 
 | Part | State |
 | --- | --- |
-| Word list | Built: 24,061 words, compared with outside sources. Not checked by a native speaker |
+| Word list | Built: 24,063 words, compared with outside sources. Not checked by a native speaker |
 | Rules | Done |
 | Against the computer, and two players on one device | Done and public: [play it](https://claude.ai/artifact/VPpLdo2qF9b8CYCLFq59rE) |
 | Online play with friends | Live: [word-game-orpin-mu.vercel.app](https://word-game-orpin-mu.vercel.app) |
