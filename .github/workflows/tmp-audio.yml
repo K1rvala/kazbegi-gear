@@ -1,0 +1,38 @@
+name: Firefox audio experiment
+on: { push: { paths: ['.github/workflows/tmp-audio.yml'] } }
+permissions: { contents: read }
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults: { run: { working-directory: word-game } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: word-game/package-lock.json }
+      - run: npm ci
+      - run: npx playwright install --with-deps firefox
+      - run: |
+          cat > look.mjs <<'X'
+          import { firefox } from '@playwright/test'
+          const page = `<button>x</button><script>
+            window.log = []
+            const make = (name) => { const c = new AudioContext(); c.resume().then(() => log.push(name + ' resumed')); window[name] = c }
+            addEventListener('pointerup', () => { if (!window.up) make('up') })
+            addEventListener('click', () => { if (!window.click1) make('click1') })
+          </script>`
+          for (const [name, prefs] of [['default', {}], ['autoplay allowed', { 'media.autoplay.default': 0 }], ['no policy', { 'media.autoplay.default': 0, 'media.autoplay.blocking_policy': 0 }]]) {
+            const b = await firefox.launch({ firefoxUserPrefs: prefs })
+            const p = await b.newPage()
+            await p.setContent(page)
+            for (let i = 0; i < 2; i++) { await p.click('button'); await p.waitForTimeout(1500)
+              console.log('RESULT', process.argv[2], '|', name, '| click', i + 1, '|', await p.evaluate(() => [up.state, click1.state, navigator.userActivation?.hasBeenActive, up.currentTime, log.join()].join(' '))) }
+            await b.close()
+          }
+          X
+          node look.mjs no-card
+          sudo apt-get install -y pulseaudio > /dev/null
+          pulseaudio --start --exit-idle-time=-1 || true
+          pactl load-module module-null-sink || true
+          pactl info | grep -i 'default sink' || true
+          node look.mjs with-card
