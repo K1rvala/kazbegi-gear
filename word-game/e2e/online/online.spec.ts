@@ -239,6 +239,7 @@ test('a player can turn notifications on and off', async ({ browser }) => {
       }) as unknown as PushSubscription
   })
   await page.goto('/')
+  await expect(button(page, 'შემატყობინეთ, როცა ჩემი სვლა იქნება')).toBeVisible()
   await invite(page)
   await button(page, 'შემატყობინეთ, როცა ჩემი სვლა იქნება').click()
   await expect(button(page, 'შეტყობინებები ჩართულია')).toBeVisible()

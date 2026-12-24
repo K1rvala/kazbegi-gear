@@ -7,6 +7,7 @@ import { Credits } from './Credits.tsx'
 import { Dialog } from './Dialog.tsx'
 import { HowTo } from './HowTo.tsx'
 import { Notice } from './Notice.tsx'
+import { NotifyToggle } from './NotifyToggle.tsx'
 import { Radios } from './Radios.tsx'
 import { describeOnlineError, text } from './text.ts'
 
@@ -77,6 +78,7 @@ export function Menu() {
           </ul>
         </nav>
       )}
+      <NotifyToggle />
       <div className="extras">
         <HowTo />
         <Credits />
