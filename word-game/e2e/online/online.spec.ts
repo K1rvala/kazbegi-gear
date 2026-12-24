@@ -258,7 +258,9 @@ test('a push message becomes a notification, unless the game is in view', async 
   await page.goto('/')
   await page.evaluate(async () => {
     await navigator.serviceWorker.register('/sw.js')
-    await navigator.serviceWorker.ready
+    // `ready` comes while the worker still starts, when a message from the test would get lost.
+    const worker = (await navigator.serviceWorker.ready).active!
+    while (worker.state !== 'activated') await new Promise((done) => setTimeout(done, 20))
   })
   const cdp = await context.newCDPSession(page)
   const registration = new Promise<string>((resolve) =>
