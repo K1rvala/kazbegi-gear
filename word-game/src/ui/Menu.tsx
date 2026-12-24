@@ -6,6 +6,7 @@ import { Avatar } from './Avatar.tsx'
 import { Credits } from './Credits.tsx'
 import { HowTo } from './HowTo.tsx'
 import { Notice } from './Notice.tsx'
+import { profileLink } from './Profile.tsx'
 import { SoundToggle } from './SoundToggle.tsx'
 import { NotifyToggle } from './NotifyToggle.tsx'
 import { text } from './text.ts'
@@ -33,8 +34,8 @@ export function Menu() {
   return (
     <Notice>
       {profile && (
-        <a className="card" href="#ranked">
-          <Avatar name={profile.name} />
+        <a className="card" href={profileLink(profile.name)}>
+          <Avatar name={profile.name} picture={profile.picture} />
           <span className="card-text">
             <strong>{profile.name}</strong>
             <span>{place ? text.placeOf(place) : text.noPlace}</span>
@@ -62,10 +63,10 @@ export function Menu() {
         <nav aria-label={text.recentGames}>
           <h2>{text.recentGames}</h2>
           <ul>
-            {recent.map(({ id, updatedAt, opponent, state }) => (
+            {recent.map(({ id, updatedAt, opponent, picture, state }) => (
               <li key={id}>
                 <a href={`#game=${id}`} className={`card ${state}`}>
-                  <Avatar name={opponent ?? '?'} />
+                  <Avatar name={opponent ?? '?'} picture={picture} />
                   <span className="card-text">
                     <strong>{state === 'waiting' ? text.gameState.waiting : text.gameWith(opponent)}</strong>
                     <time dateTime={updatedAt.toISOString()}>{formatDate.format(updatedAt)}</time>

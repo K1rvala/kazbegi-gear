@@ -32,7 +32,7 @@ export const supabaseStore = (db: SupabaseClient): Store => {
     async load(id): Promise<StoredGame | null> {
       const { data, error } = await db
         .from('games')
-        .select('id, version, player_one, player_two, rating_changes, said, game_sessions(session)')
+        .select('id, version, player_one, player_two, rating_changes, said, pictures, game_sessions(session)')
         .eq('id', id)
         .maybeSingle()
       if (error) throw error
@@ -44,6 +44,7 @@ export const supabaseStore = (db: SupabaseClient): Store => {
         player_two: string | null
         rating_changes: [number, number] | null
         said: OnlineGame['said']
+        pictures: OnlineGame['pictures']
         game_sessions: { session: OnlineSession }
       }
       return {
@@ -54,6 +55,7 @@ export const supabaseStore = (db: SupabaseClient): Store => {
         session: row.game_sessions.session,
         ratingChanges: row.rating_changes,
         said: row.said,
+        pictures: row.pictures,
       }
     },
 
@@ -77,33 +79,21 @@ export const supabaseStore = (db: SupabaseClient): Store => {
     },
 
     async standing(player): Promise<Standing> {
-      const [profile, queue, leaders, played, asking] = await Promise.all([
-        db.from('profiles').select('name, rating, wins, losses, draws').eq('player', player).maybeSingle(),
+      const [profile, queue, leaders, asking] = await Promise.all([
+        db.from('profiles').select('name, picture, rating, wins, losses, draws').eq('player', player).maybeSingle(),
         db.from('match_queue').select('turn_seconds, seen_at').eq('player', player).maybeSingle(),
         call<Standing['leaders']>('leaderboard', { viewer: player }),
-        db.from('statistics').select().eq('player', player).maybeSingle(),
         db.from('friends').select('*', { count: 'exact', head: true }).eq('other', player).eq('accepted', false),
       ])
       if (profile.error) throw profile.error
       if (queue.error) throw queue.error
-      if (played.error) throw played.error
       if (asking.error) throw asking.error
-      const s = played.data
       const waiting = queue.data as { turn_seconds: RankedLimit; seen_at: string } | null
       const here = waiting && Date.parse(waiting.seen_at) > Date.now() - AWAY_MS
       return {
         profile: profile.data as Profile | null,
         leaders,
         seeking: waiting && (here || waiting.turn_seconds >= DAY) ? waiting.turn_seconds : null,
-        statistics: s && {
-          games: s.games,
-          wins: s.wins,
-          streak: s.streak,
-          bestStreak: s.best_streak,
-          bestScore: s.best_score,
-          bestMove: s.best_move,
-          bestMovePoints: s.best_move_points,
-        },
         requests: asking.count ?? 0,
       }
     },
@@ -126,6 +116,9 @@ export const supabaseStore = (db: SupabaseClient): Store => {
     async say(id, seat, message) {
       await call('say', { game: id, seat, message })
     },
+
+    profile: (viewer, name) => call('player_profile', { viewer, who: name }),
+    setPicture: (player, picture) => call('set_picture', { me: player, new_picture: picture }),
 
     friends: (player) => call<Friend[]>('friend_list', { me: player }),
     addFriend: (player, name) => call('add_friend', { me: player, friend_name: name }),

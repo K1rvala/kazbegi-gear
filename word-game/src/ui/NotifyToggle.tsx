@@ -23,7 +23,7 @@ export function NotifyToggle() {
   if (state === 'refused') return <p role="alert">{text.notifyRefused}</p>
   return (
     <button
-      className="button chip wide-chip"
+      className="button chip"
       aria-pressed={state === 'on'}
       onClick={() => {
         if (state === 'on') turnOffNotifications().then(() => setState('off'), () => {})

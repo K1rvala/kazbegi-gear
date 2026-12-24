@@ -7,6 +7,7 @@ import { Gate } from './Gate.tsx'
 import { LocalGame } from './LocalGame.tsx'
 import { Menu } from './Menu.tsx'
 import { Notice } from './Notice.tsx'
+import { ProfilePage } from './Profile.tsx'
 import { Ranked } from './Ranked.tsx'
 import { OnlineGame } from './OnlineGame.tsx'
 import { text } from './text.ts'
@@ -21,6 +22,15 @@ function useHash() {
     },
     () => location.hash,
   )
+}
+
+/** An address can be typed by hand, so it may be broken. */
+function decode(part: string) {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return part
+  }
 }
 
 export function App() {
@@ -72,6 +82,7 @@ export function App() {
 
   const local = <LocalGame isPlayable={isPlayable} canFormWord={canFormWord} bot={bot} />
   if (!onlineEnabled) return local
+  const player = /^#player=(.+)$/.exec(hash)?.[1]
   const id = /^#game=([0-9a-f-]+)$/i.exec(hash)?.[1]
   return (
     <Gate>
@@ -81,6 +92,8 @@ export function App() {
         <Ranked />
       ) : hash === '#friends' ? (
         <Friends />
+      ) : player ? (
+        <ProfilePage key={player} name={decode(player)} />
       ) : id ? (
         <OnlineGame key={id} id={id} isPlayable={isPlayable} />
       ) : (

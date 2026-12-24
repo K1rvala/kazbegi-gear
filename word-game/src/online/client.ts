@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { saveNamed } from '../ui/storage.ts'
+import type { Picture } from './pictures.ts'
 import type {
   Answer,
   ErrorCode,
@@ -90,6 +91,8 @@ export const say = (id: string, message: Message) => request({ action: 'say', id
 export const loadFriends = () => request({ action: 'friends' })
 export const addFriend = (name: string) => request({ action: 'add-friend', name })
 export const removeFriend = (name: string) => request({ action: 'remove-friend', name })
+export const loadProfile = (name: string) => request({ action: 'profile', name })
+export const setPicture = (picture: Picture | null) => request({ action: 'set-picture', picture })
 export const challenge = (name: string, turnSeconds: TurnLimit) =>
   request({ action: 'challenge', name, turnSeconds })
 
@@ -128,6 +131,7 @@ export interface GameSummary {
   id: string
   updatedAt: Date
   opponent: string | null
+  picture: Picture | null
   state: 'waiting' | 'your-turn' | 'their-turn' | 'finished'
 }
 
@@ -138,7 +142,7 @@ export async function recentGames(): Promise<GameSummary[]> {
   if (!auth.session) return []
   const { data } = await db
     .from('games')
-    .select('id, updated_at, player_one, player_two, names, turn, finished')
+    .select('id, updated_at, player_one, player_two, names, pictures, turn, finished')
     .order('updated_at', { ascending: false })
     .limit(10)
   return (data ?? []).map((row) => {
@@ -147,6 +151,7 @@ export async function recentGames(): Promise<GameSummary[]> {
       id: row.id as string,
       updatedAt: new Date(row.updated_at as string),
       opponent: (row.names as OnlineGame['names'])[seat === 0 ? 1 : 0],
+      picture: (row.pictures as OnlineGame['pictures'])[seat === 0 ? 1 : 0],
       state: row.finished
         ? 'finished'
         : row.player_two === null

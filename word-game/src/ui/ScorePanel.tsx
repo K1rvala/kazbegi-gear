@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { SessionView } from '../game/session.ts'
 import { onlineEnabled } from '../online/client.ts'
-import type { Message } from '../online/protocol.ts'
+import type { Message, OnlineGame } from '../online/protocol.ts'
 import { Avatar } from './Avatar.tsx'
 import { Clock } from './Clock.tsx'
 import { describeMove, text, type Names } from './text.ts'
@@ -21,13 +21,16 @@ interface Props {
   clock?: ClockState | null | undefined
   ratings?: readonly [number, number] | null | undefined
   speech?: Speech | undefined
+  pictures?: OnlineGame['pictures'] | undefined
+  /** Shows more about the opponent. */
+  onProfile?: (() => void) | undefined
   /** A button for talking to the opponent. */
   chat?: ReactNode
   onResign: () => void
   onNewGame?: (() => void) | undefined
 }
 
-export function ScorePanel({ view, names, clock, ratings, speech, chat, onResign, onNewGame }: Props) {
+export function ScorePanel({ view, names, clock, ratings, pictures, speech, chat, onProfile, onResign, onNewGame }: Props) {
   const { log } = view
   const playing = view.status === 'playing'
   return (
@@ -60,7 +63,13 @@ export function ScorePanel({ view, names, clock, ratings, speech, chat, onResign
             key={player}
             className={playing && view.turn === player ? 'score current' : 'score'}
           >
-            <Avatar name={names.player(player)} colour={player} />
+            {onProfile && player !== view.player ? (
+              <button className="face-button" aria-label={text.profileOf(names.player(player))} onClick={onProfile}>
+                <Avatar name={names.player(player)} picture={pictures?.[player]} colour={player} />
+              </button>
+            ) : (
+              <Avatar name={names.player(player)} picture={pictures?.[player]} colour={player} />
+            )}
             {speech?.[player] && (
               <span className={speech[player].fresh ? 'said fresh' : 'said'} role="status">
                 <span aria-hidden>{text.messages[speech[player].message][0]}</span>

@@ -10,6 +10,7 @@ import { Invite } from './Invite.tsx'
 import { Say, useFresh } from './Messages.tsx'
 import { Notice } from './Notice.tsx'
 import { NotifyToggle } from './NotifyToggle.tsx'
+import { ProfileDialog } from './Profile.tsx'
 import { Table } from './Table.tsx'
 import { describeOnlineError, text } from './text.ts'
 
@@ -39,6 +40,7 @@ export function OnlineGame({ id, isPlayable }: Props) {
   const [attempt, setAttempt] = useState(0)
 
   const [resigning, setResigning] = useState(false)
+  const [looking, setLooking] = useState(false)
 
   // Answers can arrive out of order; never go back to an older version.
   const show = useCallback((answer: Answer) => {
@@ -169,6 +171,8 @@ export function OnlineGame({ id, isPlayable }: Props) {
         view={game.view}
         names={names}
         clock={game.clock && { turnSeconds: game.clock.turnSeconds, endsAt }}
+        pictures={game.pictures}
+        {...(opponent && { onProfile: () => setLooking(true) })}
         chat={<Say onSay={speak} />}
         speech={game.said.map((s, i) => s && { message: s.message, fresh: fresh[i as PlayerIndex] })}
         isPlayable={isPlayable}
@@ -188,6 +192,7 @@ export function OnlineGame({ id, isPlayable }: Props) {
         {opponent && <Befriend name={opponent} />}
         <NotifyToggle />
       </Table>
+      {looking && opponent && <ProfileDialog name={opponent} onClose={() => setLooking(false)} />}
       {/* Not inside the table, which starts afresh when the opponent moves. */}
       {resigning && game.view.status === 'playing' && (
         <Confirm

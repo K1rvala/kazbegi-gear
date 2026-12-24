@@ -1,5 +1,6 @@
 import type { Move } from '../game/game.ts'
 import type { SessionView } from '../game/session.ts'
+import type { Picture } from './pictures.ts'
 
 /** Choices of time for one turn, in seconds; null for no limit. */
 export const TURN_LIMITS = [180, 600, 86_400, null] as const
@@ -64,10 +65,14 @@ export type OtherRequest =
   | { action: 'add-friend'; name: string }
   /** Also turns down a request, or takes one back. */
   | { action: 'remove-friend'; name: string }
+  /** Anyone who plays may look at anyone else. */
+  | { action: 'profile'; name: string }
+  | { action: 'set-picture'; picture: Picture | null }
   | { action: 'delete-account' }
 
 export interface Profile {
   name: string
+  picture: Picture | null
   rating: number
   wins: number
   losses: number
@@ -86,8 +91,22 @@ export interface Statistics {
   bestMovePoints: number
 }
 
+/** What a player's page shows. */
+export interface PlayerProfile extends Profile {
+  /** Among those who have played a ranked game; null for the others. */
+  place: number | null
+  /** When the player joined, as an ISO date. */
+  since: string
+  statistics: Statistics | null
+  /** What the player is to the one who looks. */
+  friendship: 'me' | 'none' | Friend['state']
+  /** Results of the one who looks against this player; null if they never met. */
+  versus: { wins: number; losses: number; draws: number } | null
+}
+
 export interface Friend {
   name: string
+  picture: Picture | null
   rating: number
   /** `asked`: by this player. `asks`: this player should answer. */
   state: 'friend' | 'asked' | 'asks'
@@ -97,10 +116,9 @@ export interface Friend {
 export interface Standing {
   /** Null until the player has chosen a name. */
   profile: Profile | null
-  leaders: { place: number; name: string; rating: number; me: boolean }[]
+  leaders: { place: number; name: string; picture: Picture | null; rating: number; me: boolean }[]
   /** What the player is waiting for, if anything. */
   seeking: RankedLimit | null
-  statistics: Statistics | null
   /** How many players ask to be friends. */
   requests: number
 }
@@ -113,7 +131,9 @@ export type Answer<R extends GameRequest | OtherRequest> = R extends GameRequest
       ? { game: string | null }
       : R extends { action: 'friends' | 'add-friend' | 'remove-friend' }
         ? { friends: Friend[] }
-        : { done: true }
+        : R extends { action: 'profile' }
+          ? PlayerProfile
+          : { done: true }
 
 export interface Said {
   message: Message
@@ -128,6 +148,7 @@ export interface OnlineGame {
   full: boolean
   /** What the players call themselves; null for a seat still free. */
   names: readonly [string | null, string | null]
+  pictures: readonly [Picture | null, Picture | null]
   /** Null in a friendly game. */
   ranked: {
     /** At the start of the game. */

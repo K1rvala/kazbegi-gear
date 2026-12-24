@@ -105,6 +105,8 @@ Add good ones to `data/allow.txt` and bad ones to `data/block.txt`, then run `np
   to open them. It sends no notification.
 - What players say to each other is one of the phrases in `MESSAGES`, in `src/online/protocol.ts`; the
   server takes nothing else. Only each player's latest one is kept.
+- Players choose their picture from `src/online/pictures.ts`. A profile shows what `player_profile` in the
+  database lists, and nothing else.
 - `statistics` counts games against people when they end, as the games themselves are deleted later.
 - Deleting an account gives up its unfinished ranked games, then deletes the player and their games.
 

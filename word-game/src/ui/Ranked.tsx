@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { deleteAccount, loadStanding, seek, signOut, stopSeeking } from '../online/account.ts'
+import { loadStanding, seek, stopSeeking } from '../online/account.ts'
 import { OnlineError } from '../online/client.ts'
-import { RANKED_LIMITS, type RankedLimit, type Standing, type Statistics } from '../online/protocol.ts'
+import { RANKED_LIMITS, type RankedLimit, type Standing } from '../online/protocol.ts'
 import { Avatar } from './Avatar.tsx'
-import { Confirm } from './Confirm.tsx'
 import { Home } from './Home.tsx'
-import { Icon } from './Icon.tsx'
 import { Notice } from './Notice.tsx'
 import { NotifyToggle } from './NotifyToggle.tsx'
+import { profileLink } from './Profile.tsx'
 import { Radios } from './Radios.tsx'
 import { describeOnlineError, text } from './text.ts'
 
@@ -63,9 +62,10 @@ export function Ranked() {
     <Notice>
       <Search standing={standing} onStanding={setStanding} onProblem={setProblem} onFail={fail} />
       {problem && <p role="alert">{problem}</p>}
-      {standing.statistics && <Numbers statistics={standing.statistics} />}
       <Leaders leaders={standing.leaders} />
-      <AccountLinks onFail={fail} />
+      <div className="extras">
+        <NotifyToggle />
+      </div>
       <Home />
     </Notice>
   )
@@ -134,8 +134,10 @@ function Search({ standing, onStanding, onProblem, onFail }: SearchProps) {
   return (
     <>
       <section className="profile" aria-label={text.yourRating}>
-        <Avatar name={profile!.name} />
-        <strong>{profile!.name}</strong>
+        <a className="person" href={profileLink(profile!.name)}>
+          <Avatar name={profile!.name} picture={profile!.picture} />
+          <strong>{profile!.name}</strong>
+        </a>
         <span className="rating">{profile!.rating}</span>
         <span>{text.record(profile!.wins, profile!.losses, profile!.draws)}</span>
       </section>
@@ -166,31 +168,6 @@ function Search({ standing, onStanding, onProblem, onFail }: SearchProps) {
   )
 }
 
-function Numbers({ statistics: s }: { statistics: Statistics }) {
-  const rows = [
-    [text.gamesPlayed, s.games],
-    [text.gamesWon, `${s.wins} (${Math.round((100 * s.wins) / s.games)}%)`],
-    [text.streak, s.streak],
-    [text.bestStreak, s.bestStreak],
-    [text.bestScore, s.bestScore],
-    [text.bestMove, s.bestMove ? `${s.bestMove} · ${s.bestMovePoints}` : '–'],
-  ] as const
-  return (
-    <section className="numbers">
-      <h2>{text.statistics}</h2>
-      <dl>
-        {rows.map(([name, value]) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="small">{text.statisticsNote}</p>
-    </section>
-  )
-}
-
 const Leaders = ({ leaders }: Pick<Standing, 'leaders'>) =>
   leaders.length > 0 && (
     <section className="leaders">
@@ -204,13 +181,13 @@ const Leaders = ({ leaders }: Pick<Standing, 'leaders'>) =>
           </tr>
         </thead>
         <tbody>
-          {leaders.map(({ place, name, rating, me }) => (
+          {leaders.map(({ place, name, picture, rating, me }) => (
             <tr key={name} aria-current={me || undefined}>
               <td>{place}</td>
               <td>
-                <span className="with-avatar">
-                  <Avatar name={name} /> {name}
-                </span>
+                <a className="with-avatar" href={profileLink(name)}>
+                  <Avatar name={name} picture={picture} /> {name}
+                </a>
               </td>
               <td>{rating}</td>
             </tr>
@@ -219,30 +196,3 @@ const Leaders = ({ leaders }: Pick<Standing, 'leaders'>) =>
       </table>
     </section>
   )
-
-function AccountLinks({ onFail }: { onFail: (error: unknown) => void }) {
-  const [deleting, setDeleting] = useState(false)
-  return (
-    <div className="extras">
-      <NotifyToggle />
-      <button className="button chip" onClick={() => void signOut().catch(onFail)}>
-        <Icon>👋</Icon> {text.signOut}
-      </button>
-      <button className="button chip" onClick={() => setDeleting(true)}>
-        <Icon>🗑️</Icon> {text.deleteAccount}
-      </button>
-      <a className="button chip" href={`${import.meta.env.BASE_URL}privacy.html`}>
-        <Icon>🔒</Icon> {text.privacy}
-      </a>
-      {deleting && (
-        <Confirm
-          title={text.confirmDelete}
-          note={text.deleteNote}
-          action={text.deleteAccount}
-          onConfirm={() => void deleteAccount().catch(onFail)}
-          onClose={() => setDeleting(false)}
-        />
-      )}
-    </div>
-  )
-}

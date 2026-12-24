@@ -143,7 +143,8 @@ test('statistics count every game against a person', async ({ browser }) => {
   })
   expect(await statistics(beka.id)).toMatchObject({ games: 4, wins: 1, best_streak: 1, best_move: null })
   const page = await browserOf(browser, ana)
-  await page.goto('/#ranked')
+  await page.goto('/')
+  await page.getByRole('link', { name: new RegExp(ana.name) }).first().click()
   await expect(page.locator('.numbers')).toContainText('2 (50%)')
   await expect(page.locator('.numbers')).toContainText('ძმა, და · 31')
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
@@ -183,4 +184,68 @@ test('a game whose time is up ends by itself', async () => {
   expect(seen.view.log.at(-1)).toMatchObject({ type: 'timeout', player: 0 })
   expect(seen.clock.remainingMs).toBeNull()
   expect(await statistics(beka.id)).toMatchObject({ games: 1, wins: 1 })
+})
+
+test('a player chooses a picture, which the opponent sees at once', async ({ browser }) => {
+  const [ana, beka] = [await member(), await member()]
+  await befriend(ana, beka)
+  const { id } = await ask(ana.client, { action: 'challenge', name: beka.name })
+  const [one, two] = [await browserOf(browser, ana), await browserOf(browser, beka)]
+  await two.goto(`/#game=${id}`)
+  await expect(two.locator('.score .avatar').first()).toHaveText('წ')
+
+  await one.goto(`/#player=${encodeURIComponent(ana.name)}`)
+  await button(one, 'სურათის შეცვლა').click()
+  expect((await new AxeBuilder({ page: one }).analyze()).violations).toEqual([])
+  await button(one, 'ხინკალი').click()
+  await expect(one.locator('.profile .avatar')).toHaveText('🥟')
+  await expect(two.locator('.score .avatar').first()).toHaveText('🥟')
+
+  // Also in the lists of others, and gone again when taken back.
+  await two.goto('/')
+  await expect(two.getByRole('navigation').locator('.avatar')).toHaveText('🥟')
+  await two.goto('/#friends')
+  await expect(two.locator('.people .avatar')).toHaveText('🥟')
+  await button(one, 'სურათის შეცვლა').click()
+  await button(one, 'სახელის პირველი ასო').click()
+  await expect(one.locator('.profile .avatar')).toHaveText('წ')
+})
+
+test('players look at each other during a game, which stays as it is', async ({ browser }) => {
+  const [ana, beka] = [await member({ rating: 1337 }), await member()]
+  await befriend(ana, beka)
+  const first = await ask(ana.client, { action: 'challenge', name: beka.name })
+  await ask(ana.client, { action: 'move', id: first.id, version: 0, move: { type: 'resign' } })
+  const { id } = await ask(beka.client, { action: 'challenge', name: ana.name })
+  const page = await browserOf(browser, beka)
+  await page.goto(`/#game=${id}`)
+  await rack(page).getByRole('button').first().click()
+  await page.locator('[data-row="7"][data-col="7"]').click()
+  await button(page, `პროფილი: ${ana.name}`).click()
+  const dialog = page.getByRole('dialog', { name: 'პროფილი' })
+  await expect(dialog).toContainText('1337')
+  await expect(dialog.getByRole('region', { name: 'თქვენ ერთმანეთთან' })).toContainText('1 : 0')
+  await expect(dialog.getByText('თქვენ მეგობრები ხართ')).toBeVisible()
+  // Nothing of one's own to change here.
+  await expect(button(page, 'სურათის შეცვლა')).toHaveCount(0)
+  await expect(button(page, 'ანგარიშის წაშლა')).toHaveCount(0)
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  await button(page, 'დახურვა').click()
+  await expect(rack(page).getByRole('button')).toHaveCount(6)
+})
+
+test('a stranger’s profile leads to friendship', async ({ browser }) => {
+  const [ana, beka] = [await member(), await member()]
+  const page = await browserOf(browser, ana)
+  await page.goto(`/#player=${encodeURIComponent(beka.name)}`)
+  await button(page, 'მეგობრებში დამატება').click()
+  await expect(page.getByText('მოთხოვნა გაგზავნილია')).toBeVisible()
+  expect((await ask(beka.client, { action: 'profile', name: ana.name })).friendship).toBe('asks')
+  // No more than the page shows: above all no email address and no id.
+  const seen = await ask(beka.client, { action: 'profile', name: ana.name })
+  expect(Object.keys(seen).sort()).toEqual([
+    'draws', 'friendship', 'losses', 'name', 'picture', 'place', 'rating', 'since', 'statistics', 'versus', 'wins',
+  ])
+  await page.goto('/#player=%E0%A4%A')
+  await expect(page.getByRole('alert')).toHaveText('ასეთი მოთამაშე ვერ მოიძებნა.')
 })

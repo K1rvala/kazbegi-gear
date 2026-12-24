@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { addFriend, challenge, createGame, loadFriends, OnlineError, removeFriend } from '../online/client.ts'
+import type { Picture } from '../online/pictures.ts'
 import { MAX_NAME_LENGTH, TURN_LIMITS, type Friend, type TurnLimit } from '../online/protocol.ts'
 import { Avatar } from './Avatar.tsx'
 import { Confirm } from './Confirm.tsx'
@@ -7,6 +8,7 @@ import { Home } from './Home.tsx'
 import { Icon } from './Icon.tsx'
 import { Notice } from './Notice.tsx'
 import { Radios } from './Radios.tsx'
+import { profileLink } from './Profile.tsx'
 import { describeOnlineError, text } from './text.ts'
 
 /** Friendly games: an invitation by link, or a game with one of the player's friends. */
@@ -66,9 +68,9 @@ export function Friends() {
         <section className="people" aria-label={text.friendRequests}>
           <h2>{text.friendRequests}</h2>
           <ul>
-            {asking.map(({ name, rating }) => (
+            {asking.map(({ name, picture, rating }) => (
               <li key={name} className="card">
-                <Person name={name} detail={String(rating)} />
+                <Person name={name} picture={picture} detail={String(rating)} />
                 <button className="button primary" disabled={busy} onClick={() => void update(addFriend(name))}>
                   {text.accept}
                 </button>
@@ -87,9 +89,9 @@ export function Friends() {
         <ul>
           {friends
             ?.filter((friend) => friend.state !== 'asks')
-            .map(({ name, rating, state }) => (
+            .map(({ name, picture, rating, state }) => (
               <li key={name} className="card">
-                <Person name={name} detail={state === 'asked' ? text.friendAsked : String(rating)} />
+                <Person name={name} picture={picture} detail={state === 'asked' ? text.friendAsked : String(rating)} />
                 {state === 'friend' && (
                   <button className="button" disabled={busy} onClick={() => void open(challenge(name, turnSeconds))}>
                     {text.challenge}
@@ -122,14 +124,14 @@ export function Friends() {
   )
 }
 
-const Person = ({ name, detail }: { name: string; detail: string }) => (
-  <>
-    <Avatar name={name} />
+const Person = ({ name, picture, detail }: { name: string; picture: Picture | null; detail: string }) => (
+  <a className="person" href={profileLink(name)}>
+    <Avatar name={name} picture={picture} />
     <span className="card-text">
       <strong>{name}</strong>
       <span>{detail}</span>
     </span>
-  </>
+  </a>
 )
 
 function AddFriend({ busy, onAdd }: { busy: boolean; onAdd: (name: string) => void }) {

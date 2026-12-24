@@ -31,15 +31,16 @@ words and texts.
   players, deleting one's account.
 - **Friends.** Add someone by name or during a game, and challenge them without a link. Ready-made
   phrases to say to each other, statistics, sounds, and tiles that rain on the winner.
+- **Profiles.** Picture, rating, statistics and results against each other, open to everyone who plays.
 - **Around it.** Players can report missing or wrong words. Old games are deleted by themselves.
   The game can be installed on a phone like an app.
 - **Ready, but needs a key from you:** notifications when it is a player's turn.
 
 | Tests | Number | Command |
 | --- | --- | --- |
-| Rules, words, computer opponent, server | 293 | `npm test` |
+| Rules, words, computer opponent, server | 297 | `npm test` |
 | Browser, one device (desktop and phone size) | 70 | `npm run e2e` |
-| Browser, two players online (needs Docker) | 49 | `npm run e2e:online` |
+| Browser, two players online (needs Docker) | 52 | `npm run e2e:online` |
 
 GitHub runs them on every push, the ones for one device also in Firefox and Safari's engine.
 

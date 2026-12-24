@@ -17,12 +17,14 @@ import {
   type Message,
   type OnlineGame,
   type OtherRequest,
+  type PlayerProfile,
   type PushMessage,
   type PushTarget,
   type RankedLimit,
   type ReportKind,
   type Standing,
 } from '../online/protocol.ts'
+import { isPicture, type Picture } from '../online/pictures.ts'
 
 export interface OnlineSession extends Session {
   /** Missing without a time limit. `deadline` is null while the clock is not running. */
@@ -43,6 +45,7 @@ export interface StoredGame {
   /** Points won or lost in a finished ranked game. */
   ratingChanges?: readonly [number, number] | null
   said?: OnlineGame['said']
+  pictures?: OnlineGame['pictures']
 }
 
 export interface Store {
@@ -76,6 +79,9 @@ export interface Store {
   /** Returns the friend's id, and whether this is news to them. Null if there is no such player. */
   addFriend(player: string, name: string): Promise<{ player: string; news: boolean } | null>
   removeFriend(player: string, name: string): Promise<void>
+  /** Null if there is no such player. */
+  profile(viewer: string, name: string): Promise<PlayerProfile | null>
+  setPicture(player: string, picture: Picture | null): Promise<void>
   /** The id of a friend who has accepted, or null. */
   friendId(player: string, name: string): Promise<string | null>
   /** Ids of the player's unfinished ranked games. */
@@ -98,7 +104,7 @@ export interface Context {
 }
 
 export type Reply =
-  | { status: 200; body: OnlineGame | Standing | { game: string | null } | { friends: Friend[] } | { done: true } }
+  | { status: 200; body: OnlineGame | Standing | { game: string | null } | { friends: Friend[] } | PlayerProfile | { done: true } }
   | { status: number; body: { error: ErrorCode } }
 
 const DONE: Reply = { status: 200, body: { done: true } }
@@ -125,6 +131,14 @@ export async function handle(input: unknown, player: string, context: Context): 
   ) {
     return ranked(request, player, context)
   }
+  if (request.action === 'set-picture') {
+    await store.setPicture(player, request.picture)
+    return DONE
+  }
+  if (request.action === 'profile') {
+    const profile = await store.profile(player, request.name)
+    return profile ? { status: 200, body: profile } : refuse(404, 'no-such-player')
+  }
   if (request.action === 'friends' || request.action === 'add-friend' || request.action === 'remove-friend') {
     if (request.action === 'remove-friend') await store.removeFriend(player, request.name)
     if (request.action === 'add-friend') {
@@ -147,7 +161,7 @@ export async function handle(input: unknown, player: string, context: Context): 
     }
     if (!(await store.create(game))) return refuse(429, 'too-many-games')
     notify(friend, { game: game.id, event: 'challenge' })
-    return show({ ...game, version: 0 }, 0, now())
+    return show((await store.load(game.id)) ?? { ...game, version: 0 }, 0, now())
   }
   if (request.action === 'create') {
     const name = await store.nameOf(player)
@@ -175,7 +189,7 @@ export async function handle(input: unknown, player: string, context: Context): 
     const joined = { ...game, playerTwo: player, session: { ...game.session, names } }
     if (await store.save(joined)) {
       notify(game.playerOne, { game: game.id, event: 'joined' })
-      return show(saved(joined), 1, now())
+      return show((await store.load(game.id)) ?? saved(joined), 1, now())
     }
     // The first player moved, or someone else joined, at the same moment.
     return refuse(409, 'stale')
@@ -335,6 +349,7 @@ const show = (game: StoredGame, seat: PlayerIndex, now: number): Reply => ({
     version: game.version,
     full: game.playerTwo !== null,
     names: game.session.names ?? [null, null],
+    pictures: game.pictures ?? [null, null],
     ranked: game.session.ratings
       ? { ratings: game.session.ratings, changes: game.ratingChanges ?? null }
       : null,
@@ -377,11 +392,15 @@ function parseRequest(input: unknown): GameRequest | OtherRequest | null {
   ) {
     return { action }
   }
+  if (action === 'set-picture') {
+    const { picture } = input
+    return picture === null || isPicture(picture) ? { action, picture } : null
+  }
   if (action === 'seek') {
     const turnSeconds = RANKED_LIMITS.find((limit) => limit === input.turnSeconds)
     return turnSeconds ? { action, turnSeconds } : null
   }
-  if (action === 'set-name' || action === 'add-friend' || action === 'remove-friend') {
+  if (action === 'set-name' || action === 'add-friend' || action === 'remove-friend' || action === 'profile') {
     const name = parseName(input.name)
     return name ? { action, name } : null
   }

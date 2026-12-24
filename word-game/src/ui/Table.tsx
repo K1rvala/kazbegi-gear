@@ -5,6 +5,7 @@ import { evaluatePlay, RACK_SIZE } from '../game/play.ts'
 import { usedWords, type SessionView } from '../game/session.ts'
 import { BLANK, shuffle } from '../game/tiles.ts'
 import { onlineEnabled } from '../online/client.ts'
+import type { OnlineGame } from '../online/protocol.ts'
 import { BoardView } from './BoardView.tsx'
 import { Confirm } from './Confirm.tsx'
 import { Credits } from './Credits.tsx'
@@ -53,6 +54,8 @@ interface Props {
   /** What the players have just said, or said a while ago. */
   speech?: Speech
   chat?: ReactNode
+  pictures?: OnlineGame['pictures']
+  onProfile?: () => void
   /** Something to add to the result. */
   resultNote?: string | null
   /** More to offer below the rack. */
@@ -62,7 +65,7 @@ interface Props {
 /** One turn: the player's choices are held here until they become a move. */
 export function Table(props: Props) {
   const { view, names, shared, busy, problem, clock, isPlayable, onMove, onResign, onNewGame } = props
-  const { onRematch, rematchOffered, rematchLabel, ratings, resultNote, speech, chat, children } = props
+  const { onRematch, rematchOffered, rematchLabel, ratings, resultNote, speech, chat, pictures, onProfile, children } = props
   const { rack, board, log } = view
   const last = log.at(-1)
   const finished = view.status === 'finished'
@@ -175,6 +178,8 @@ export function Table(props: Props) {
         ratings={ratings}
         speech={speech}
         chat={chat}
+        pictures={pictures}
+        onProfile={onProfile}
         onResign={onResign}
         onNewGame={onNewGame}
       />

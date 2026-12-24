@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { wordFinder, type CanFormWord } from '../src/game/deal.ts'
 import { newGame, type GameState } from '../src/game/game.ts'
-import type { Friend, OnlineGame, PushMessage, Standing } from '../src/online/protocol.ts'
+import type { Friend, OnlineGame, PlayerProfile, PushMessage, Standing } from '../src/online/protocol.ts'
 import { handle, type Context, type Store, type StoredGame } from '../src/server/handler.ts'
 import { lay, seeded } from './game/helpers.ts'
 
@@ -70,6 +70,8 @@ const store: Store = {
     saved.push(['add', player, friend])
     return { player: friend, news: !limited }
   },
+  profile: async (viewer, name) => (name === 'ბექა' ? ({ name, friendship: viewer === 'beka' ? 'me' : 'none' } as PlayerProfile) : null),
+  setPicture: async (player, picture) => void saved.push(['picture', player, picture]),
   removeFriend: async (player, name) => void saved.push(['remove', player, name]),
   friendId: async (_player, name) => (friends.some((f) => f.name === name && f.state === 'friend') ? 'beka' : null),
   openRanked: async () => [ID],
@@ -103,7 +105,7 @@ beforeEach(async () => {
   limited = false
   hasAccount = true
   names = { ana: 'ანა', beka: 'ბექა', gio: 'გიო' }
-  standing = { profile: null, leaders: [], seeking: null, statistics: null, requests: 0 }
+  standing = { profile: null, leaders: [], seeking: null, requests: 0 }
   friends = []
   match = {}
   ids = []
@@ -417,7 +419,7 @@ describe('ranked games', () => {
   it.each([
     { action: 'standing' }, { action: 'set-name', name: 'ანა' }, SEEK, { action: 'stop-seeking' },
     { action: 'create' }, { action: 'join', id: ID }, { action: 'get', id: ID }, move(1, PASS),
-    { action: 'rematch', id: ID }, { action: 'say', id: ID, message: 'nice' }, { action: 'friends' },
+    { action: 'rematch', id: ID }, { action: 'say', id: ID, message: 'nice' }, { action: 'friends' }, { action: 'profile', name: 'ბექა' }, { action: 'set-picture', picture: 'fox' },
     { action: 'add-friend', name: 'ბექა' }, { action: 'challenge', name: 'ბექა' }, { action: 'report', word: 'კაცი', kind: 'wrong' }, { action: 'delete-account' },
   ])('and all others are not for guests: $action', async (input) => {
     hasAccount = false
@@ -574,7 +576,7 @@ describe('friends', () => {
   })
 
   it('can be challenged, and find themselves in the game', async () => {
-    friends = [{ name: 'ბექა', rating: 1200, state: 'friend' }]
+    friends = [{ name: 'ბექა', picture: null, rating: 1200, state: 'friend' }]
     ids = [ID.replace(/1$/, '5')]
     const id = ids[0]!
     expect(await game('ana', { action: 'challenge', name: 'ბექა', turnSeconds: 600 })).toMatchObject({
@@ -585,8 +587,23 @@ describe('friends', () => {
   })
 
   it('must have accepted before that', async () => {
-    friends = [{ name: 'ბექა', rating: 1200, state: 'asked' }]
+    friends = [{ name: 'ბექა', picture: null, rating: 1200, state: 'asked' }]
     expect(await refusal('ana', { action: 'challenge', name: 'ბექა' })).toEqual([404, 'no-such-player'])
+  })
+})
+
+describe('profiles', () => {
+  it('can be looked at by anyone who plays', async () => {
+    expect((await ask('ana', { action: 'profile', name: 'ბექა' })).body).toMatchObject({ friendship: 'none' })
+    expect(await refusal('ana', { action: 'profile', name: 'არავინ' })).toEqual([404, 'no-such-player'])
+  })
+
+  it('take only the pictures on offer', async () => {
+    for (const picture of ['fox', null]) await ask('ana', { action: 'set-picture', picture })
+    expect(saved).toEqual([['picture', 'ana', 'fox'], ['picture', 'ana', null]])
+    for (const picture of ['https://example.com/x.png', 'constructor', undefined, 7]) {
+      expect(await refusal('ana', { action: 'set-picture', picture })).toEqual([400, 'bad-request'])
+    }
   })
 })
 

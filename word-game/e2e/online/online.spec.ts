@@ -239,15 +239,15 @@ test('a player can turn notifications on and off', async ({ browser }) => {
       }) as unknown as PushSubscription
   })
   await page.goto('/')
-  await expect(button(page, 'შემატყობინეთ, როცა ჩემი სვლა იქნება')).toBeVisible()
+  await expect(button(page, 'შეტყობინებების ჩართვა')).toBeVisible()
   await invite(page)
-  await button(page, 'შემატყობინეთ, როცა ჩემი სვლა იქნება').click()
+  await button(page, 'შეტყობინებების ჩართვა').click()
   await expect(button(page, 'შეტყობინებები ჩართულია')).toBeVisible()
   const { data: game } = await admin.from('games').select('player_one').eq('id', idOf(page)).single()
   const { data } = await admin.from('push_targets').select().eq('player', game!.player_one)
   expect(data).toHaveLength(1)
   await button(page, 'შეტყობინებები ჩართულია').click()
-  await expect(button(page, 'შემატყობინეთ, როცა ჩემი სვლა იქნება')).toBeVisible()
+  await expect(button(page, 'შეტყობინებების ჩართვა')).toBeVisible()
 })
 
 test('a push message becomes a notification, unless the game is in view', async ({ baseURL }) => {
@@ -404,7 +404,7 @@ test('the database keeps every secret from players', async () => {
     const save = { game: game.id, expected_version: 0, second_player: null, new_session: {} }
     expect((await client.rpc('save_game', save)).error?.code).toBe(DENIED)
     expect((await client.rpc('create_game', { new_id: game.id, player: game.id, second_player: null, session: {} })).error?.code).toBe(DENIED)
-    for (const table of ['word_reports', 'push_targets', 'profiles', 'match_queue', 'friends', 'statistics']) {
+    for (const table of ['word_reports', 'push_targets', 'profiles', 'match_queue', 'friends', 'statistics', 'rivals']) {
       expect((await client.from(table).select()).error?.code).toBe(DENIED)
       expect((await client.from(table).insert({})).error?.code).toBe(DENIED)
     }
@@ -414,6 +414,8 @@ test('the database keeps every secret from players', async () => {
     expect((await client.rpc('end_overdue_games')).error?.code).toBe(DENIED)
     expect((await client.rpc('say', { game: game.id, seat: 0, message: 'nice' })).error?.code).toBe(DENIED)
     expect((await client.rpc('friend_list', { me: game.id })).error?.code).toBe(DENIED)
+    expect((await client.rpc('player_profile', { viewer: game.id, who: 'x' })).error?.code).toBe(DENIED)
+    expect((await client.rpc('set_picture', { me: game.id, new_picture: 'fox' })).error?.code).toBe(DENIED)
     expect((await client.rpc('add_friend', { me: game.id, friend_name: 'x' })).error?.code).toBe(DENIED)
     expect((await client.rpc('leaderboard', { viewer: game.id })).error?.code).toBe(DENIED)
     expect((await client.rpc('rate_players', { one: game.id, two: game.id, score: 1 })).error?.code).toBe(DENIED)

@@ -1,6 +1,7 @@
 import type { MoveError, PlayerIndex } from '../game/game.ts'
 import { BLANK, tileValue } from '../game/tiles.ts'
 import type { LogEntry } from '../game/session.ts'
+import type { Picture } from '../online/pictures.ts'
 import type { ErrorCode, Message } from '../online/protocol.ts'
 
 /** What the players are called: by number, by name, or you and your opponent. */
@@ -171,6 +172,22 @@ export const text = {
   } satisfies Record<Message, readonly [string, string]>,
   soundOn: 'ხმა ჩართულია',
   soundOff: 'ხმა გამორთულია',
+  profile: 'პროფილი',
+  profileOf: (name: string) => `პროფილი: ${name}`,
+  playsSince: (date: string) => `თამაშობს ${date}-დან`,
+  changePicture: 'სურათის შეცვლა',
+  noPicture: 'სახელის პირველი ასო',
+  pictures: {
+    fox: 'მელა', bear: 'დათვი', wolf: 'მგელი', lion: 'ლომი', tiger: 'ვეფხვი', eagle: 'არწივი',
+    owl: 'ბუ', cat: 'კატა', dog: 'ძაღლი', panda: 'პანდა', frog: 'ბაყაყი', turtle: 'კუ',
+    butterfly: 'პეპელა', unicorn: 'მარტორქა', dragon: 'დრაკონი', octopus: 'რვაფეხა',
+    grapes: 'ყურძენი', wine: 'ღვინო', khinkali: 'ხინკალი', mountain: 'მთა',
+    sun: 'მზე', moon: 'მთვარე', star: 'ვარსკვლავი', crown: 'გვირგვინი',
+  } satisfies Record<Picture, string>,
+  acceptFriend: 'მეგობრობაზე თანხმობა',
+  challengeFriend: 'გამოწვევა თამაშში',
+  versus: 'თქვენ ერთმანეთთან',
+  versusNote: (draws: number) => `თქვენი მოგება : წაგება${draws ? `, ფრე ${draws}` : ''}`,
   statistics: 'სტატისტიკა',
   statisticsNote: 'ითვლება მეგობართან და რანგული თამაშები, კომპიუტერთან – არა.',
   gamesPlayed: 'თამაშები',
@@ -205,7 +222,7 @@ export const text = {
     'their-turn': 'მეტოქის სვლაა',
     finished: 'დასრულდა',
   },
-  notifyOff: 'შემატყობინეთ, როცა ჩემი სვლა იქნება',
+  notifyOff: 'შეტყობინებების ჩართვა',
   notifyOn: 'შეტყობინებები ჩართულია',
   notifyOnIphone:
     'შეტყობინებებისთვის დაამატეთ თამაში მთავარ ეკრანზე: Safari-ში გაზიარება → Add to Home Screen, შემდეგ გახსენით იქიდან.',

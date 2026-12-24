@@ -295,6 +295,7 @@ test('deleting the account gives the opponent the win and removes everything', a
   await seek(ana.client, 86_400)
   expect((await seek(beka.client, 86_400)).game).toBeTruthy()
   const page = await open(browser, ana)
+  await page.locator('.profile .person').click()
   await button(page, 'ანგარიშის წაშლა').click()
   await page.getByRole('dialog').getByRole('button', { name: 'ანგარიშის წაშლა' }).click()
   await expect(button(page, 'Google-ით შესვლა')).toBeVisible()
@@ -306,6 +307,7 @@ test('deleting the account gives the opponent the win and removes everything', a
 
 test('signing out closes the game', async ({ browser }) => {
   const page = await open(browser, await member())
+  await page.locator('.profile .person').click()
   await button(page, 'გასვლა').click()
   await expect(button(page, 'Google-ით შესვლა')).toBeVisible()
   await page.goto('/#local')
