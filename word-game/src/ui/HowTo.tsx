@@ -18,7 +18,7 @@ export function HowTo() {
         {text.howTo}
       </button>
       {open && (
-        <Dialog title={text.howTo} onClose={() => setOpen(false)}>
+        <Dialog title={text.howTo} toRead onClose={() => setOpen(false)}>
           <ul>
             {text.rules.map((rule) => (
               <li key={rule}>{rule}</li>

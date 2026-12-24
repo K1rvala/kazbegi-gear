@@ -364,6 +364,7 @@ test('explains the rules and the coloured squares', async ({ page }) => {
   await open(page)
   await button(page, 'როგორ ვითამაშოთ').click()
   const dialog = page.getByRole('dialog', { name: 'როგორ ვითამაშოთ' })
+  await expect(dialog.getByRole('heading', { name: 'როგორ ვითამაშოთ' })).toBeFocused()
   await expect(dialog.getByRole('heading', { name: 'როგორ ვითამაშოთ' })).toBeInViewport({ ratio: 1 })
   await expect(dialog.getByText('მთელი სიტყვის ქულა სამმაგდება')).toBeVisible()
   expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([])

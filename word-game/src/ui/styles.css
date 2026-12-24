@@ -485,6 +485,10 @@ h1 {
   clip-path: inset(50%);
 }
 
+dialog h2:focus {
+  outline: none;
+}
+
 dialog h3 {
   margin: 0 0 0.5rem;
   font-size: 1rem;
