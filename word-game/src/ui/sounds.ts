@@ -1,7 +1,7 @@
 import { loadMuted, saveMuted } from './storage.ts'
 
-/** [pitch in Hz, start and length in seconds, loudness] */
-type Note = readonly [pitch: number, start: number, length: number, loudness: number]
+/** [pitch in Hz, delay and length in seconds, loudness] */
+type Note = readonly [pitch: number, delay: number, length: number, loudness: number]
 
 const SOUNDS = {
   /** A tile on wood. */
@@ -33,20 +33,34 @@ for (const event of ['pointerup', 'click', 'keydown']) {
   })
 }
 
+/** How late a sound may still come, while the browser gets ready for the first one. */
+const LATE_MS = 1000
+
 /** Plays a sound, made on the spot, so that there is nothing to download. */
 export function play(sound: Sound) {
-  if (muted || context?.state !== 'running') return
-  const { currentTime, destination } = context
-  for (const [pitch, start, length, loudness] of SOUNDS[sound]) {
+  if (muted || !context) return
+  const ready = context
+  if (ready.state === 'running') return start(ready, sound)
+  const asked = Date.now()
+  ready.resume().then(
+    () => {
+      if (!muted && Date.now() - asked < LATE_MS) start(ready, sound)
+    },
+    () => {},
+  )
+}
+
+function start(context: AudioContext, sound: Sound) {
+  for (const [pitch, delay, length, loudness] of SOUNDS[sound]) {
     const tone = context.createOscillator()
     const volume = context.createGain()
     tone.type = 'triangle'
     tone.frequency.value = pitch
-    const from = currentTime + start
+    const from = context.currentTime + delay
     volume.gain.setValueAtTime(0, from)
     volume.gain.linearRampToValueAtTime(loudness, from + 0.008)
     volume.gain.exponentialRampToValueAtTime(0.0001, from + length)
-    tone.connect(volume).connect(destination)
+    tone.connect(volume).connect(context.destination)
     tone.start(from)
     tone.stop(from + length)
   }
