@@ -10,7 +10,7 @@ words and texts.
 
 | Part | State |
 | --- | --- |
-| Word list | Built: 24,038 words, compared with outside sources. Not checked by a native speaker |
+| Word list | Built: 24,061 words, compared with outside sources. Not checked by a native speaker |
 | Rules | Done |
 | Against the computer, and two players on one device | Done and public: [play it](https://claude.ai/artifact/VPpLdo2qF9b8CYCLFq59rE) |
 | Online play with friends | Live: [word-game-orpin-mu.vercel.app](https://word-game-orpin-mu.vercel.app) |
@@ -55,7 +55,6 @@ GitHub runs them on every push, the ones for one device also in Firefox and Safa
 
 - [ ] **Fluent speaker:** check the texts in `src/ui/text.ts` and `public/sw.js`
 - [ ] **You:** go through the 1,054 words marked as doubtful in the spreadsheet
-- [ ] **You:** approve more words of 3 letters (drafted, 28 suggested)
 - [ ] **You:** choose the final name (not "Scrabble", which is a trademark)
 
 ### 3. Later ideas
