@@ -386,6 +386,11 @@ test('sounds can be turned off, and stay off', async ({ page }) => {
   await open(page)
   await reveal(page)
   await lay(page, 'კა', 7, 7)
+  console.log('audio:', await page.evaluate(async () => {
+    const context = new AudioContext()
+    await Promise.race([context.resume(), new Promise((done) => setTimeout(done, 1500))])
+    return `${context.state}, active ${navigator.userActivation?.hasBeenActive}`
+  }))
   await expect.poll(tones).toBeGreaterThan(0)
   await button(page, 'ხმა ჩართულია').click()
   const before = await tones()

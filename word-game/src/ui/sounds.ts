@@ -22,12 +22,14 @@ export function setMuted(value: boolean) {
 }
 
 let context: AudioContext | undefined
-// Browsers keep a page silent until the player has touched it.
-for (const event of ['pointerdown', 'keydown']) {
+// Browsers keep a page silent until the player has done something, which on a phone counts
+// only once the finger is lifted.
+for (const event of ['pointerup', 'click', 'keydown']) {
   addEventListener(event, () => {
     if (!('AudioContext' in window)) return
     context ??= new AudioContext()
-    if (context.state === 'suspended') context.resume().catch(() => {})
+    // An iPhone also interrupts it, for example during a call.
+    if (context.state !== 'running') context.resume().catch(() => {})
   })
 }
 
